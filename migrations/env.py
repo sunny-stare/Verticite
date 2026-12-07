@@ -11,6 +11,7 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from groundrag.config import Settings
+from groundrag.db import models as _models  # noqa: F401
 from groundrag.db.base import Base
 
 if TYPE_CHECKING:

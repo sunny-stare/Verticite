@@ -1,10 +1,14 @@
 """Version 1 API router assembly."""
 
-from __future__ import annotations
-
 from fastapi import APIRouter
 
+from groundrag.api.v1.chunks import router as chunks_router
+from groundrag.api.v1.documents import router as documents_router
 from groundrag.api.v1.health import router as health_router
+from groundrag.api.v1.ingest import router as ingest_router
 
 v1_router = APIRouter()
 v1_router.include_router(health_router)
+v1_router.include_router(ingest_router)
+v1_router.include_router(documents_router)
+v1_router.include_router(chunks_router)

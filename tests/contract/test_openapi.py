@@ -1,4 +1,4 @@
-"""OpenAPI contract tests for M1 health endpoints and error schemas."""
+"""OpenAPI contract tests for M1/M2 endpoints and schemas."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from groundrag.api.app import create_app
 from groundrag.config import Environment, Settings
 
 
-def test_openapi_schema_exposes_v1_health_routes() -> None:
+def test_openapi_schema_exposes_v1_routes() -> None:
     app = create_app(Settings(_env_file=None, environment=Environment.TEST))
     schema = app.openapi()
 
@@ -14,5 +14,10 @@ def test_openapi_schema_exposes_v1_health_routes() -> None:
     paths = schema["paths"]
     assert "/api/v1/health/live" in paths
     assert "/api/v1/health/ready" in paths
-    assert "get" in paths["/api/v1/health/live"]
-    assert "get" in paths["/api/v1/health/ready"]
+    assert "/api/v1/ingest" in paths
+    assert "/api/v1/ingest/{job_id}" in paths
+    assert "/api/v1/documents" in paths
+    assert "/api/v1/documents/{document_id}" in paths
+    assert "/api/v1/chunks/{chunk_id}" in paths
+    assert "post" in paths["/api/v1/ingest"]
+    assert "get" in paths["/api/v1/chunks/{chunk_id}"]

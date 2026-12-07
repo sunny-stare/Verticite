@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     judge_model: str = ""
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    corpora_dir: str = "corpora"
     tracing_backend: TracingBackend = TracingBackend.DB
     query_daily_budget_usd: float = Field(default=2.0, ge=0.0)
     health_check_timeout_s: float = Field(default=2.0, gt=0.0, le=30.0)

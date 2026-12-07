@@ -1,0 +1,11 @@
+name: pg_sample
+description: Small multi-format fixture corpus for M2 ingestion tests.
+license: PostgreSQL License
+version_label: "16"
+fetched_at: "2026-12-07"
+include:
+  - "*.md"
+  - "*.html"
+  - "*.pdf"
+exclude:
+  - "ignored/*"
