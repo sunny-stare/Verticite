@@ -1,0 +1,32 @@
+name: pg16-docs
+description: Curated subset of PostgreSQL 16 official documentation (indexes, query planning, MVCC, replication).
+license: PostgreSQL License (https://www.postgresql.org/about/licence/)
+version_label: "16"
+fetched_at: "2026-12-07"
+base_url: "https://www.postgresql.org/docs/16/"
+target_doc_count:
+  min: 30
+  max: 150
+include:
+  - "indexes*.html"
+  - "planner-*.html"
+  - "mvcc*.html"
+  - "transaction-iso.html"
+  - "high-availability.html"
+  - "warm-standby.html"
+  - "logical-replication*.html"
+  - "routine-vacuuming.html"
+  - "using-explain.html"
+exclude:
+  - "release-*.html"
+  - "appendix-*.html"
+  - "biblio.html"
+sources:
+  - url: "https://www.postgresql.org/docs/16/indexes.html"
+    topic: indexes
+  - url: "https://www.postgresql.org/docs/16/using-explain.html"
+    topic: query-planning
+  - url: "https://www.postgresql.org/docs/16/mvcc.html"
+    topic: mvcc
+  - url: "https://www.postgresql.org/docs/16/high-availability.html"
+    topic: replication

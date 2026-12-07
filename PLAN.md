@@ -13,7 +13,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 | # | Milestone | Status | Depends on |
 |---|---|---|---|
-| M1 | Foundation: scaffold, DB, Qdrant, CI, health | ⬜ | — |
+| M1 | Foundation: scaffold, DB, Qdrant, CI, health | 🟨 | — |
 | M2 | Ingestion: parse, chunk, dedupe, provenance | ⬜ | M1 |
 | M3 | Dense retrieval + `/retrieve` | ⬜ | M2 |
 | M4 | Retrieval evaluation harness + gold dataset | ⬜ | M3 |
@@ -26,10 +26,10 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 ## Before M1 — decisions (≈1–2 hours, no code)
 
-- [ ] **D-01: Pick the narrow domain/corpus** (default: PostgreSQL 16 docs subset). Create `corpora/<name>/corpus.yaml`
+- [x] **D-01: Pick the narrow domain/corpus** (default: PostgreSQL 16 docs subset). Create `corpora/<name>/corpus.yaml`
       with sources, licenses, fetch date, and include/exclude rules. Target **30–150 documents**.
 - [ ] **Repo & GitHub setup** — follow `DEVELOPMENT.md` §2–§3 (scaffold files already exist; create the GitHub repo, enable security features, protect `main` after first CI run).
-- [ ] D-01 corpus is decided (PostgreSQL 16 docs subset); only change it now.
+- [x] D-01 corpus is decided (PostgreSQL 16 docs subset); only change it now.
 - [ ] Define success metrics and targets you'll *report* (not promise): Recall@5, MRR, faithfulness, citation precision,
       false-abstain rate, p95 latency, cost/query.
 - [ ] Start authoring the **gold dataset now** (50–100 Q/evidence pairs, ≥15% unanswerable) — **before any tuning**.
@@ -230,3 +230,4 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 ## Session log (agents: append one line per session)
 
 `YYYY-MM-DD · M<n> · what changed · verification command + result · open questions`
+2026-12-07 · M1 · Implemented config, logging redaction, domain/RFC9457 errors, async DB session, Alembic baseline, FastAPI app/health endpoints, FakeEmbedder/FakeLLM, D-01 corpus.yaml, unit+contract+integration tests · `make check` (43 passed, 96.82% cov), `make audit` (0 vulns), `pre-commit` (all 9 hooks), live Postgres 16.16 + Qdrant v1.20.3 + Alembic + Uvicorn `/health/live` (200), `/health/ready` (200 -> 503 problem+json on Qdrant stop) passed; `make test-int`/`make up` blocked locally without Docker Engine · Run `make test-int` + `make up` with Docker and push `feat/m1-foundation` PR for GitHub CI before ticking M1 done
