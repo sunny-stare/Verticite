@@ -1,0 +1,11 @@
+name: Bug report
+description: Something is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: "What happened?", description: "Steps, expected vs actual" }
+    validations: { required: true }
+  - type: textarea
+    id: env
+    attributes: { label: "Environment, run id, git SHA" }

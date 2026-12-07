@@ -1,0 +1,12 @@
+name: Milestone task
+description: A scoped task from PLAN.md
+labels: [milestone]
+body:
+  - type: input
+    id: milestone
+    attributes: { label: Milestone, placeholder: M3 }
+    validations: { required: true }
+  - type: textarea
+    id: criteria
+    attributes: { label: Acceptance criteria }
+    validations: { required: true }

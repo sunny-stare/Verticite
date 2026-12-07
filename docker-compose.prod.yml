@@ -1,0 +1,35 @@
+# Single-host demo stack: Caddy (auto-HTTPS) -> app. Used by .github/workflows/deploy.yml
+services:
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api]
+    restart: unless-stopped
+  db:
+    image: postgres:16
+    env_file: .env.prod
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+    volumes: [pg_data:/var/lib/postgresql/data]
+    restart: unless-stopped
+  api:
+    image: ${IMAGE}
+    env_file: .env.prod
+    environment:
+      DEMO_READ_ONLY: "true"
+    depends_on: [db]
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes: [qdrant_data:/qdrant/storage]
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  caddy_data:
+  qdrant_data:

@@ -1,0 +1,26 @@
+name: Deploy demo
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag to deploy (e.g. 0.1.0)"
+        required: true
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: demo        # add required reviewers in repo Settings -> Environments
+    steps:
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          IMAGE: ghcr.io/${{ github.repository }}:${{ inputs.version }}
+        run: |
+          install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
+          ssh -i key -o StrictHostKeyChecking=accept-new "$USER@$HOST" \
+            "cd /opt/app && IMAGE=$IMAGE docker compose -f docker-compose.prod.yml pull && \
+             IMAGE=$IMAGE docker compose -f docker-compose.prod.yml up -d && \
+             docker compose -f docker-compose.prod.yml exec -T api alembic upgrade head"
