@@ -23,7 +23,7 @@ from groundrag.evaluation.retrieval_metrics import (
     recall_at_k_spans,
     reciprocal_rank,
 )
-from groundrag.schemas.eval import GoldEvidenceSpan
+from groundrag.schemas.eval import EvalQuestionRecord, GoldEvidenceSpan
 
 
 def test_chunk_matches_span_overlap_rule() -> None:
@@ -144,3 +144,57 @@ def test_frozen_pg16_dataset_and_experiment_configs_are_valid(tmp_path: Path) ->
         load_eval_dataset(tmp_path / "missing", name="x", version="1.0")
     with pytest.raises(DomainValidationError):
         validate_dataset_stats(mini, min_questions=50, min_unanswerable_ratio=0.15)
+
+
+def test_eval_schema_and_loader_failure_paths(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="char_end"):
+        GoldEvidenceSpan(doc_source_uri="corpus://a", char_start=10, char_end=5, quote="abc")
+    with pytest.raises(ValueError, match="gold_evidence"):
+        EvalQuestionRecord(
+            qid="q1",
+            question="Test?",
+            answerable=True,
+            category="indexes",
+            gold_evidence=(),
+        )
+    with pytest.raises(ValueError, match="empty gold_evidence"):
+        EvalQuestionRecord(
+            qid="q2",
+            question="Test?",
+            answerable=False,
+            category="out_of_scope",
+            gold_evidence=(
+                GoldEvidenceSpan(
+                    doc_source_uri="corpus://a",
+                    char_start=0,
+                    char_end=3,
+                    quote="abc",
+                ),
+            ),
+        )
+
+    dup_dir = tmp_path / "dup"
+    dup_dir.mkdir()
+    line = '{"qid":"q1","question":"Q?","answerable":false,"category":"c","gold_evidence":[]}'
+    (dup_dir / "questions.jsonl").write_text(f"{line}\n{line}\n", encoding="utf-8")
+    with pytest.raises(DomainValidationError, match="Duplicate"):
+        load_eval_dataset(dup_dir, name="dup", version="1.0")
+
+    bad_dir = tmp_path / "bad"
+    bad_dir.mkdir()
+    (bad_dir / "questions.jsonl").write_text("{not-json\n", encoding="utf-8")
+    with pytest.raises(DomainValidationError, match="Invalid eval question"):
+        load_eval_dataset(bad_dir, name="bad", version="1.0")
+
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    (empty_dir / "questions.jsonl").write_text("\n\n", encoding="utf-8")
+    with pytest.raises(DomainValidationError, match="empty"):
+        load_eval_dataset(empty_dir, name="empty", version="1.0")
+
+    with pytest.raises(NotFoundError):
+        load_experiment_config(tmp_path / "missing.yaml")
+    bad_exp = tmp_path / "bad.yaml"
+    bad_exp.write_text("experiment_name: ''\n", encoding="utf-8")
+    with pytest.raises(DomainValidationError):
+        load_experiment_config(bad_exp)
