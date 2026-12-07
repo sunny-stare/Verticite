@@ -5,6 +5,7 @@ from groundrag.db.models.ingestion import (
     ChunkingConfig,
     Corpus,
     Document,
+    IndexCollection,
     IngestionError,
     IngestionJob,
 )
@@ -14,6 +15,7 @@ __all__ = [
     "ChunkingConfig",
     "Corpus",
     "Document",
+    "IndexCollection",
     "IngestionError",
     "IngestionJob",
 ]

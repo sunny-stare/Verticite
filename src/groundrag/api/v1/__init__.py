@@ -6,9 +6,11 @@ from groundrag.api.v1.chunks import router as chunks_router
 from groundrag.api.v1.documents import router as documents_router
 from groundrag.api.v1.health import router as health_router
 from groundrag.api.v1.ingest import router as ingest_router
+from groundrag.api.v1.retrieve import router as retrieve_router
 
 v1_router = APIRouter()
 v1_router.include_router(health_router)
 v1_router.include_router(ingest_router)
 v1_router.include_router(documents_router)
 v1_router.include_router(chunks_router)
+v1_router.include_router(retrieve_router)

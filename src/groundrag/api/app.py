@@ -10,13 +10,17 @@ from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, Request, Response
+from qdrant_client import AsyncQdrantClient
 
 from groundrag.api.deps import PostgresReadinessProbe, QdrantReadinessProbe
 from groundrag.api.errors import register_exception_handlers
 from groundrag.api.v1 import v1_router
 from groundrag.config import Settings
 from groundrag.db.session import create_engine, create_session_factory
+from groundrag.embeddings.base import Embedder, FakeEmbedder
+from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder
 from groundrag.logging import bind_log_context, clear_log_context, configure_logging, get_logger
+from groundrag.retrieval.qdrant_store import QdrantVectorStore
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -43,11 +47,24 @@ def _build_lifespan(
             base_url=settings.qdrant_url,
             timeout=settings.health_check_timeout_s,
         )
+        qdrant_client = AsyncQdrantClient(
+            url=settings.qdrant_url,
+            timeout=int(max(1.0, settings.health_check_timeout_s)),
+            check_compatibility=False,
+        )
+        embedder: Embedder = (
+            FakeEmbedder()
+            if settings.embedding_model == "fake"
+            else SentenceTransformerEmbedder(settings.embedding_model)
+        )
 
         app.state.settings = settings
         app.state.engine = engine
         app.state.session_factory = session_factory
         app.state.qdrant_http = qdrant_http
+        app.state.qdrant_client = qdrant_client
+        app.state.embedder = embedder
+        app.state.vector_store = QdrantVectorStore(qdrant_client)
         app.state.postgres_probe = PostgresReadinessProbe(
             engine,
             timeout_s=settings.health_check_timeout_s,
@@ -59,6 +76,7 @@ def _build_lifespan(
         try:
             yield
         finally:
+            await qdrant_client.close()
             await qdrant_http.aclose()
             await engine.dispose()
 

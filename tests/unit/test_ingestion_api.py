@@ -57,8 +57,10 @@ def test_ingest_and_browse_endpoints_via_api(monkeypatch: pytest.MonkeyPatch) ->
         corpus_id: UUID,
         manifest: CorpusManifest,
         request: IngestRequest,
+        embedder: object = None,
+        vector_store: object = None,
     ) -> None:
-        del session_factory, corpora_root
+        del session_factory, corpora_root, embedder, vector_store
         await service.run_job(job_id, corpus_id, manifest, request)
 
     monkeypatch.setattr(ingest_route, "_run_background_ingestion", _direct_bg)

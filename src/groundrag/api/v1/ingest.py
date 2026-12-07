@@ -11,13 +11,18 @@ from groundrag.api.deps import (
     get_ingestion_service,
     get_ingestion_task_context,
 )
+from groundrag.embeddings.base import Embedder
+from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
+from groundrag.retrieval.base import VectorStore
 from groundrag.schemas.ingestion import (
     CorpusManifest,
     IngestAcceptedResponse,
     IngestionJobResponse,
     IngestRequest,
+    JobStatus,
 )
+from groundrag.services.indexing_service import IndexingService
 from groundrag.services.ingestion_service import IngestionService
 
 if TYPE_CHECKING:
@@ -34,6 +39,8 @@ async def _run_background_ingestion(
     corpus_id: UUID,
     manifest: CorpusManifest,
     request: IngestRequest,
+    embedder: Embedder | None = None,
+    vector_store: VectorStore | None = None,
 ) -> None:
     async with session_factory() as bg_session:
         try:
@@ -41,7 +48,22 @@ async def _run_background_ingestion(
                 SqlAlchemyIngestionRepository(bg_session),
                 corpora_root=corpora_root,
             )
-            await svc.run_job(job_id, corpus_id, manifest, request)
+            job = await svc.run_job(job_id, corpus_id, manifest, request)
+            if (
+                job.status == JobStatus.COMPLETED
+                and embedder is not None
+                and vector_store is not None
+            ):
+                indexer = IndexingService(
+                    SqlAlchemyIndexRepository(bg_session),
+                    embedder,
+                    vector_store,
+                )
+                await indexer.index_corpus(
+                    request.corpus,
+                    request.chunking,
+                    rebuild=request.rebuild,
+                )
             await bg_session.commit()
         except Exception:
             await bg_session.rollback()
@@ -65,6 +87,8 @@ async def start_ingestion(
         corpus_id=corpus_id,
         manifest=manifest,
         request=body,
+        embedder=ctx.embedder,
+        vector_store=ctx.vector_store,
     )
     return IngestAcceptedResponse(job_id=job_id)
 

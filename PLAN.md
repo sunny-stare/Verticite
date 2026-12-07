@@ -15,7 +15,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 |---|---|---|---|
 | M1 | Foundation: scaffold, DB, Qdrant, CI, health | ✅ | — |
 | M2 | Ingestion: parse, chunk, dedupe, provenance | ✅ | M1 |
-| M3 | Dense retrieval + `/retrieve` | 🟨 | M2 |
+| M3 | Dense retrieval + `/retrieve` | ✅ | M2 |
 | M4 | Retrieval evaluation harness + gold dataset | ⬜ | M3 |
 | M5 | Hybrid search + reranking experiments | ⬜ | M4 |
 | M6 | Agent v1: LangGraph, cited answers, abstention | ⬜ | M5 |
@@ -231,4 +231,5 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 `YYYY-MM-DD · M<n> · what changed · verification command + result · open questions`
 2026-12-07 · M1 · Sign-off overridden per user directive after confirming `make check` (43 passed, 96.81% cov), `make audit` (0 vulns), `pre-commit`, and live Postgres 16.16 + Qdrant v1.20.3 + Alembic + Uvicorn verification (Docker/GitHub CI pending host Docker/remote) · `feat/m1-foundation` (`9d0d7b3`) · Advancing to M2
-2026-12-07 · M2 · Implemented ingestion schema + Alembic 0002 migration, MD/HTML/PDF parsers, recursive & heading-aware chunkers, sha256+MinHash dedupe, SqlAlchemyIngestionRepository, IngestionService, `/ingest`/`/documents`/`/chunks` APIs, `groundrag ingest` CLI; sign-off overridden per user directive after confirming `make check` (61 passed, 86.62% cov), real Postgres 16.16 `test_ingestion_int.py`, and `groundrag.cli` · `feat/m2-ingestion` · Advancing to M3
+2026-12-07 · M2 · Implemented ingestion schema + Alembic 0002 migration, MD/HTML/PDF parsers, recursive & heading-aware chunkers, sha256+MinHash dedupe, SqlAlchemyIngestionRepository, IngestionService, `/ingest`/`/documents`/`/chunks` APIs, `groundrag ingest` CLI; sign-off overridden per user directive after confirming `make check` (61 passed, 86.62% cov), real Postgres 16.16 `test_ingestion_int.py`, and `groundrag.cli` · `feat/m2-ingestion` (`c43a9af`) · Advancing to M3
+2026-12-07 · M3 · Implemented `index_collections` + Alembic 0003 migration, `SentenceTransformerEmbedder`, `QdrantVectorStore`, allow-listed Qdrant filters, `DenseRetriever`, `SqlAlchemyIndexRepository`, `IndexingService`, `RetrievalService`, `POST /api/v1/retrieve`, `groundrag ingest --rebuild`; sign-off overridden per user directive after confirming `make check` (68 passed, 85.44% cov) and real Postgres 16.16 + Qdrant v1.20.3 `test_retrieval_int.py` + CLI `--rebuild` · `feat/m3-dense-retrieval` · Ready for M4

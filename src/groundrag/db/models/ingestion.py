@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from groundrag.db.base import Base
 from groundrag.schemas.ingestion import DocType, IngestStatus, JobStatus
+from groundrag.schemas.retrieval import CollectionStatus
 
 
 def _utcnow() -> datetime:
@@ -233,3 +234,38 @@ class IngestionError(Base):
     )
 
     job: Mapped[IngestionJob] = relationship(back_populates="errors")
+
+
+class IndexCollection(Base):
+    """Tracks Qdrant collections built from chunking configs and embedders."""
+
+    __tablename__ = "index_collections"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    chunking_config_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("chunking_configs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    dense_model: Mapped[str] = mapped_column(Text, nullable=False)
+    dense_dim: Mapped[int] = mapped_column(Integer, nullable=False)
+    sparse_model: Mapped[str | None] = mapped_column(Text, nullable=True)
+    chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    built_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        default=_utcnow,
+    )
+    status: Mapped[CollectionStatus] = mapped_column(
+        _enum_type(CollectionStatus, "collection_status"),
+        nullable=False,
+        default=CollectionStatus.BUILDING,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        default=_utcnow,
+    )

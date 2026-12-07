@@ -4,17 +4,39 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+def embedder_slug(model_name: str) -> str:
+    """Convert an embedder model name into a safe Qdrant collection slug."""
+    cleaned = _SLUG_RE.sub("_", model_name.lower()).strip("_")
+    return cleaned[:48] or "embedder"
+
+
+def collection_name_for(chunk_config_hash: str, embedder_name: str) -> str:
+    """Build deterministic collection name `chunks__{chunk_hash8}__{embedder_slug}`."""
+    return f"chunks__{chunk_config_hash[:8]}__{embedder_slug(embedder_name)}"
+
+
 class Embedder(Protocol):
     """Dense text embedder contract."""
 
-    name: str
-    dim: int
+    @property
+    def name(self) -> str:
+        """Model identifier."""
+        ...
+
+    @property
+    def dim(self) -> int:
+        """Embedding vector dimensionality."""
+        ...
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         """Embed a batch of document passages."""

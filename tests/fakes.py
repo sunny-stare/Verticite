@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
@@ -24,9 +25,19 @@ from groundrag.schemas.ingestion import (
     JobStatus,
     ParsedDocument,
 )
+from groundrag.schemas.retrieval import (
+    ChunkForIndexing,
+    CollectionStatus,
+    IndexCollectionDTO,
+    RetrievalFilters,
+    RetrievalStage,
+    RetrievedChunk,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+    from groundrag.retrieval.base import ChunkVectorPoint
 
 
 @dataclass
@@ -358,3 +369,188 @@ class InMemoryIngestionRepository:
             char_end=c.char_end,
             is_duplicate_of=c.is_duplicate_of,
         )
+
+
+class InMemoryIndexRepository:
+    """In-memory implementation of `IndexRepository` for unit tests."""
+
+    def __init__(self, ingestion_repo: InMemoryIngestionRepository) -> None:
+        self._ing = ingestion_repo
+        self.collections: dict[str, IndexCollectionDTO] = {}
+
+    async def get_chunking_config_id(self, config_hash: str) -> UUID | None:
+        return self._ing.chunking_configs.get(config_hash)
+
+    async def list_indexable_chunks(
+        self,
+        corpus_name: str | None,
+        chunking_config_id: UUID,
+    ) -> list[ChunkForIndexing]:
+        corpus_by_id = {c.id: c.manifest.name for c in self._ing.corpora.values()}
+        rows: list[ChunkForIndexing] = []
+        for chunk in self._ing.chunks.values():
+            if chunk.chunking_config_id != chunking_config_id or chunk.is_duplicate_of is not None:
+                continue
+            doc = self._ing.documents[chunk.document_id]
+            c_name = corpus_by_id[doc.corpus_id]
+            if corpus_name is not None and c_name != corpus_name:
+                continue
+            rows.append(
+                ChunkForIndexing(
+                    chunk_id=chunk.id,
+                    document_id=doc.id,
+                    corpus=c_name,
+                    doc_type=doc.doc_type,
+                    title=doc.title,
+                    source_uri=doc.source_uri,
+                    text=chunk.text,
+                    section_path=chunk.section_path,
+                    page_start=chunk.page_start,
+                    page_end=chunk.page_end,
+                    published_at=doc.published_at,
+                    version_label=doc.version_label,
+                )
+            )
+        rows.sort(key=lambda r: (r.corpus, r.source_uri, str(r.chunk_id)))
+        return rows
+
+    async def upsert_index_collection(
+        self,
+        *,
+        name: str,
+        chunking_config_id: UUID,
+        dense_model: str,
+        dense_dim: int,
+        sparse_model: str | None,
+        chunk_count: int,
+        status: CollectionStatus,
+        built_at: datetime,
+    ) -> IndexCollectionDTO:
+        existing = self.collections.get(name)
+        dto = IndexCollectionDTO(
+            id=existing.id if existing is not None else uuid4(),
+            name=name,
+            chunking_config_id=chunking_config_id,
+            dense_model=dense_model,
+            dense_dim=dense_dim,
+            sparse_model=sparse_model,
+            chunk_count=chunk_count,
+            built_at=built_at,
+            status=status,
+        )
+        self.collections[name] = dto
+        return dto
+
+    async def mark_documents_indexed(self, document_ids: Sequence[UUID]) -> None:
+        for doc_id in document_ids:
+            if doc_id in self._ing.documents:
+                self._ing.documents[doc_id].ingest_status = IngestStatus.INDEXED
+
+    async def get_ready_collection(
+        self,
+        *,
+        collection_name: str | None = None,
+        dense_model: str | None = None,
+    ) -> IndexCollectionDTO | None:
+        ready = [c for c in self.collections.values() if c.status == CollectionStatus.READY]
+        if collection_name is not None:
+            return next((c for c in ready if c.name == collection_name), None)
+        if dense_model is not None:
+            ready = [c for c in ready if c.dense_model == dense_model]
+        if not ready:
+            return None
+        ready.sort(key=lambda c: c.built_at, reverse=True)
+        return ready[0]
+
+
+def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    if na == 0.0 or nb == 0.0:
+        return 0.0
+    return dot / (na * nb)
+
+
+def _matches_filters(pt: ChunkVectorPoint, filters: RetrievalFilters) -> bool:
+    checks: list[bool] = []
+    if filters.corpus:
+        checks.append(pt.corpus in filters.corpus)
+    if filters.doc_type:
+        checks.append(pt.doc_type in filters.doc_type)
+    if filters.version_label:
+        checks.append(pt.version_label in filters.version_label)
+    if filters.section_path:
+        prefix = filters.section_path.strip()
+        prefixes = [" > ".join(pt.section_path[:i]) for i in range(1, len(pt.section_path) + 1)]
+        checks.append(prefix in prefixes)
+    if filters.published_at:
+        pub = pt.published_at
+        gte, lte = filters.published_at.gte, filters.published_at.lte
+        gte_ok = gte is None or (pub is not None and pub >= gte)
+        lte_ok = lte is None or (pub is not None and pub <= lte)
+        checks.append(gte_ok and lte_ok)
+    return all(checks)
+
+
+class InMemoryVectorStore:
+    """In-memory VectorStore fake supporting cosine search, filters, and rebuild."""
+
+    def __init__(self) -> None:
+        self.collections: dict[str, dict[UUID, ChunkVectorPoint]] = {}
+
+    async def ensure_collection(
+        self,
+        collection_name: str,
+        dim: int,
+        *,
+        recreate: bool = False,
+    ) -> None:
+        del dim
+        if recreate or collection_name not in self.collections:
+            self.collections[collection_name] = {}
+
+    async def upsert_chunks(
+        self,
+        collection_name: str,
+        points: Sequence[ChunkVectorPoint],
+        *,
+        batch_size: int = 64,
+    ) -> int:
+        del batch_size
+        col = self.collections.setdefault(collection_name, {})
+        for pt in points:
+            col[pt.chunk_id] = pt
+        return len(points)
+
+    async def search_dense(
+        self,
+        collection_name: str,
+        query_vector: list[float],
+        *,
+        top_k: int,
+        filters: RetrievalFilters,
+    ) -> list[RetrievedChunk]:
+        col = self.collections.get(collection_name, {})
+        scored = [
+            (_cosine(query_vector, pt.vector), pt)
+            for pt in col.values()
+            if _matches_filters(pt, filters)
+        ]
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [
+            RetrievedChunk(
+                chunk_id=pt.chunk_id,
+                document_id=pt.document_id,
+                score=score,
+                rank=idx,
+                stage=RetrievalStage.DENSE,
+                text=pt.text,
+                document_title=pt.title,
+                section_path=pt.section_path,
+                source_uri=pt.source_uri,
+                page_start=pt.page_start,
+                page_end=pt.page_end,
+            )
+            for idx, (score, pt) in enumerate(scored[:top_k], start=1)
+        ]

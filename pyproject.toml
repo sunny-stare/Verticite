@@ -100,5 +100,5 @@ layers = ["groundrag.api", "groundrag.services", "groundrag.repositories", "grou
 [[tool.importlinter.contracts]]
 name = "Core adapters independent of API and services"
 type = "forbidden"
-source_modules = ["groundrag.embeddings", "groundrag.llm", "groundrag.ingestion"]
+source_modules = ["groundrag.embeddings", "groundrag.llm", "groundrag.ingestion", "groundrag.retrieval"]
 forbidden_modules = ["groundrag.api", "groundrag.services"]

@@ -19,5 +19,7 @@ def test_openapi_schema_exposes_v1_routes() -> None:
     assert "/api/v1/documents" in paths
     assert "/api/v1/documents/{document_id}" in paths
     assert "/api/v1/chunks/{chunk_id}" in paths
+    assert "/api/v1/retrieve" in paths
     assert "post" in paths["/api/v1/ingest"]
+    assert "post" in paths["/api/v1/retrieve"]
     assert "get" in paths["/api/v1/chunks/{chunk_id}"]
