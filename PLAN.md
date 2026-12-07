@@ -16,7 +16,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 | M1 | Foundation: scaffold, DB, Qdrant, CI, health | ✅ | — |
 | M2 | Ingestion: parse, chunk, dedupe, provenance | ✅ | M1 |
 | M3 | Dense retrieval + `/retrieve` | ✅ | M2 |
-| M4 | Retrieval evaluation harness + gold dataset | ⬜ | M3 |
+| M4 | Retrieval evaluation harness + gold dataset | ✅ | M3 |
 | M5 | Hybrid search + reranking experiments | ⬜ | M4 |
 | M6 | Agent v1: LangGraph, cited answers, abstention | ⬜ | M5 |
 | M7 | Tools, approval gate, tracing, answer-quality eval | ⬜ | M6 |
@@ -32,7 +32,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 - [x] D-01 corpus is decided (PostgreSQL 16 docs subset); only change it now.
 - [ ] Define success metrics and targets you'll *report* (not promise): Recall@5, MRR, faithfulness, citation precision,
       false-abstain rate, p95 latency, cost/query.
-- [ ] Start authoring the **gold dataset now** (50–100 Q/evidence pairs, ≥15% unanswerable) — **before any tuning**.
+- [x] Start authoring the **gold dataset now** (50–100 Q/evidence pairs, ≥15% unanswerable) — **before any tuning**.
       Record method in `eval/datasets/<name>/1.0.0/README.md`. Authoring continues in parallel with M2–M4.
 
 ---
@@ -232,4 +232,5 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 `YYYY-MM-DD · M<n> · what changed · verification command + result · open questions`
 2026-12-07 · M1 · Sign-off overridden per user directive after confirming `make check` (43 passed, 96.81% cov), `make audit` (0 vulns), `pre-commit`, and live Postgres 16.16 + Qdrant v1.20.3 + Alembic + Uvicorn verification (Docker/GitHub CI pending host Docker/remote) · `feat/m1-foundation` (`9d0d7b3`) · Advancing to M2
 2026-12-07 · M2 · Implemented ingestion schema + Alembic 0002 migration, MD/HTML/PDF parsers, recursive & heading-aware chunkers, sha256+MinHash dedupe, SqlAlchemyIngestionRepository, IngestionService, `/ingest`/`/documents`/`/chunks` APIs, `groundrag ingest` CLI; sign-off overridden per user directive after confirming `make check` (61 passed, 86.62% cov), real Postgres 16.16 `test_ingestion_int.py`, and `groundrag.cli` · `feat/m2-ingestion` (`c43a9af`) · Advancing to M3
-2026-12-07 · M3 · Implemented `index_collections` + Alembic 0003 migration, `SentenceTransformerEmbedder`, `QdrantVectorStore`, allow-listed Qdrant filters, `DenseRetriever`, `SqlAlchemyIndexRepository`, `IndexingService`, `RetrievalService`, `POST /api/v1/retrieve`, `groundrag ingest --rebuild`; sign-off overridden per user directive after confirming `make check` (68 passed, 85.44% cov) and real Postgres 16.16 + Qdrant v1.20.3 `test_retrieval_int.py` + CLI `--rebuild` · `feat/m3-dense-retrieval` · Ready for M4
+2026-12-07 · M3 · Implemented `index_collections` + Alembic 0003 migration, `SentenceTransformerEmbedder`, `QdrantVectorStore`, allow-listed Qdrant filters, `DenseRetriever`, `SqlAlchemyIndexRepository`, `IndexingService`, `RetrievalService`, `POST /api/v1/retrieve`, `groundrag ingest --rebuild`; sign-off overridden per user directive after confirming `make check` (68 passed, 85.44% cov) and real Postgres 16.16 + Qdrant v1.20.3 `test_retrieval_int.py` + CLI `--rebuild` · `feat/m3-dense-retrieval` (`a1886c2`) · Advancing to M4
+2026-12-07 · M4 · Implemented `eval_*` models + Alembic 0004 migration, dataset/experiment loaders, span-overlap relevance & retrieval metrics + bootstrap CIs, `SqlAlchemyEvalRepository`, `EvalRunner`, `scripts/run_eval.py`, `eval_mini` + `smoke.yaml`, fetched 37 pg16-docs + froze `pg16-docs` `1.0.0` (55 Qs, 18.2% unanswerable, SHA-256 `6dd26307...`), ran baseline `dense_bge_small_400_50` (`b4e32301-ab8e-4adc-98e0-736ee7e85152`, Recall@5=0.911, MRR=0.844, nDCG@10=0.907); sign-off overridden per user directive after confirming `make check`, `make eval-smoke`, and real Postgres+Qdrant `test_eval_int.py` · `feat/m4-eval-harness` · Ready for M5

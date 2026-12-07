@@ -1,0 +1,235 @@
+"""Repository protocol and SQLAlchemy async implementation for M4 evaluation runs."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import TYPE_CHECKING, Protocol
+
+from sqlalchemy import select, update
+
+from groundrag.db.models.eval import EvalDataset, EvalQuestion, EvalResult, EvalRun
+from groundrag.db.models.ingestion import Chunk, Document
+from groundrag.schemas.eval import (
+    EvalAggregateMetrics,
+    EvalResultRecord,
+    EvalRunStatus,
+    EvalRunSummary,
+    LoadedEvalDataset,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from datetime import datetime
+    from uuid import UUID
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+
+class EvalRepository(Protocol):
+    """Persistence contract for evaluation datasets, runs, results, and chunk spans."""
+
+    async def upsert_dataset(self, dataset: LoadedEvalDataset) -> tuple[UUID, dict[str, UUID]]:
+        """Register dataset & questions idempotently; return `(dataset_id, {qid: uuid})`."""
+        ...
+
+    async def get_chunk_spans(
+        self,
+        chunk_ids: Sequence[UUID],
+    ) -> dict[UUID, tuple[str, int, int]]:
+        """Return `{chunk_id: (doc_source_uri, char_start, char_end)}` from Postgres."""
+        ...
+
+    async def create_eval_run(
+        self,
+        *,
+        dataset_id: UUID,
+        experiment_name: str,
+        config: dict[str, object],
+        git_sha: str,
+        started_at: datetime,
+    ) -> UUID:
+        """Create an EvalRun row in RUNNING status."""
+        ...
+
+    async def save_eval_results(
+        self,
+        eval_run_id: UUID,
+        results: Sequence[EvalResultRecord],
+    ) -> None:
+        """Persist per-question evaluation results."""
+        ...
+
+    async def complete_eval_run(
+        self,
+        eval_run_id: UUID,
+        *,
+        status: EvalRunStatus,
+        metrics: EvalAggregateMetrics,
+        finished_at: datetime,
+    ) -> None:
+        """Update EvalRun with aggregate metrics and terminal status."""
+        ...
+
+
+class SqlAlchemyEvalRepository:
+    """Async PostgreSQL implementation of `EvalRepository`."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def upsert_dataset(self, dataset: LoadedEvalDataset) -> tuple[UUID, dict[str, UUID]]:
+        """Register dataset & questions idempotently; return `(dataset_id, {qid: uuid})`."""
+        stmt = select(EvalDataset).where(
+            EvalDataset.name == dataset.name,
+            EvalDataset.version == dataset.version,
+        )
+        ds_row = (await self._session.execute(stmt)).scalar_one_or_none()
+        if ds_row is None:
+            ds_row = EvalDataset(
+                name=dataset.name,
+                version=dataset.version,
+                path=dataset.path,
+                content_hash=dataset.content_hash,
+                question_count=len(dataset.questions),
+            )
+            self._session.add(ds_row)
+            await self._session.flush()
+
+        q_stmt = select(EvalQuestion).where(EvalQuestion.dataset_id == ds_row.id)
+        existing_questions = {
+            q.qid: q.id for q in (await self._session.execute(q_stmt)).scalars().all()
+        }
+        qid_map: dict[str, UUID] = dict(existing_questions)
+
+        for q in dataset.questions:
+            if q.qid in qid_map:
+                continue
+            q_row = EvalQuestion(
+                dataset_id=ds_row.id,
+                qid=q.qid,
+                question=q.question,
+                answerable=q.answerable,
+                reference_answer=q.reference_answer,
+                category=q.category,
+                difficulty=q.difficulty,
+                gold_evidence=[span.model_dump(mode="json") for span in q.gold_evidence],
+            )
+            self._session.add(q_row)
+            await self._session.flush()
+            qid_map[q.qid] = q_row.id
+
+        return ds_row.id, qid_map
+
+    async def get_chunk_spans(
+        self,
+        chunk_ids: Sequence[UUID],
+    ) -> dict[UUID, tuple[str, int, int]]:
+        """Return `{chunk_id: (doc_source_uri, char_start, char_end)}` from Postgres."""
+        if not chunk_ids:
+            return {}
+        stmt = (
+            select(Chunk.id, Document.source_uri, Chunk.char_start, Chunk.char_end)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(Chunk.id.in_(list(chunk_ids)))
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return {r[0]: (r[1], r[2], r[3]) for r in rows}
+
+    async def create_eval_run(
+        self,
+        *,
+        dataset_id: UUID,
+        experiment_name: str,
+        config: dict[str, object],
+        git_sha: str,
+        started_at: datetime,
+    ) -> UUID:
+        """Create an EvalRun row in RUNNING status."""
+        run = EvalRun(
+            dataset_id=dataset_id,
+            experiment_name=experiment_name,
+            config=config,
+            git_sha=git_sha,
+            status=EvalRunStatus.RUNNING,
+            metrics={},
+            started_at=started_at,
+        )
+        self._session.add(run)
+        await self._session.flush()
+        return run.id
+
+    async def save_eval_results(
+        self,
+        eval_run_id: UUID,
+        results: Sequence[EvalResultRecord],
+    ) -> None:
+        """Persist per-question evaluation results."""
+        for r in results:
+            if r.question_id is None:
+                continue
+            self._session.add(
+                EvalResult(
+                    eval_run_id=eval_run_id,
+                    question_id=r.question_id,
+                    retrieved_chunk_ids=list(r.retrieved_chunk_ids),
+                    retrieval_hits=list(r.retrieval_hits),
+                    recall_at_k=dict(r.recall_at_k),
+                    mrr=r.mrr,
+                    ndcg=r.ndcg,
+                    abstained=r.abstained,
+                    latency_ms=r.latency_ms,
+                    cost_usd=Decimal(str(r.cost_usd)),
+                )
+            )
+        await self._session.flush()
+
+    async def complete_eval_run(
+        self,
+        eval_run_id: UUID,
+        *,
+        status: EvalRunStatus,
+        metrics: EvalAggregateMetrics,
+        finished_at: datetime,
+    ) -> None:
+        """Update EvalRun with aggregate metrics and terminal status."""
+        stmt = (
+            update(EvalRun)
+            .where(EvalRun.id == eval_run_id)
+            .values(
+                status=status,
+                metrics=metrics.model_dump(mode="json"),
+                finished_at=finished_at,
+            )
+        )
+        await self._session.execute(stmt)
+        await self._session.flush()
+
+
+def build_summary(
+    *,
+    run_id: UUID,
+    dataset_id: UUID,
+    experiment_name: str,
+    dataset_name: str,
+    dataset_version: str,
+    git_sha: str,
+    status: EvalRunStatus,
+    metrics: EvalAggregateMetrics,
+    results: Sequence[EvalResultRecord],
+    started_at: datetime,
+    finished_at: datetime | None,
+) -> EvalRunSummary:
+    """Assemble an immutable `EvalRunSummary`."""
+    return EvalRunSummary(
+        run_id=run_id,
+        dataset_id=dataset_id,
+        experiment_name=experiment_name,
+        dataset_name=dataset_name,
+        dataset_version=dataset_version,
+        git_sha=git_sha,
+        status=status,
+        metrics=metrics,
+        results=tuple(results),
+        started_at=started_at,
+        finished_at=finished_at,
+    )

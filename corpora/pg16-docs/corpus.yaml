@@ -8,15 +8,7 @@ target_doc_count:
   min: 30
   max: 150
 include:
-  - "indexes*.html"
-  - "planner-*.html"
-  - "mvcc*.html"
-  - "transaction-iso.html"
-  - "high-availability.html"
-  - "warm-standby.html"
-  - "logical-replication*.html"
-  - "routine-vacuuming.html"
-  - "using-explain.html"
+  - "*.html"
 exclude:
   - "release-*.html"
   - "appendix-*.html"

@@ -29,7 +29,7 @@ def test_sentence_transformer_embedder_lazy_loads_and_encodes(
         def __init__(self, model_name: str) -> None:
             created.append(model_name)
 
-        def get_sentence_embedding_dimension(self) -> int:
+        def get_embedding_dimension(self) -> int:
             return 4
 
         def encode(

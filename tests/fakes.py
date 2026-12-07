@@ -9,6 +9,12 @@ from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from groundrag.ingestion.dedupe import DedupeCandidate
+from groundrag.schemas.eval import (
+    EvalAggregateMetrics,
+    EvalResultRecord,
+    EvalRunStatus,
+    LoadedEvalDataset,
+)
 from groundrag.schemas.ingestion import (
     ChunkDraft,
     ChunkingConfigDTO,
@@ -554,3 +560,75 @@ class InMemoryVectorStore:
             )
             for idx, (score, pt) in enumerate(scored[:top_k], start=1)
         ]
+
+
+class InMemoryEvalRepository:
+    """In-memory implementation of `EvalRepository` for smoke evals and unit tests."""
+
+    def __init__(self, ingestion_repo: InMemoryIngestionRepository) -> None:
+        self._ing = ingestion_repo
+        self.datasets: dict[tuple[str, str], tuple[UUID, dict[str, UUID]]] = {}
+        self.runs: dict[UUID, dict[str, object]] = {}
+        self.results: dict[UUID, list[EvalResultRecord]] = {}
+
+    async def upsert_dataset(self, dataset: LoadedEvalDataset) -> tuple[UUID, dict[str, UUID]]:
+        key = (dataset.name, dataset.version)
+        existing = self.datasets.get(key)
+        if existing is not None:
+            return existing
+        ds_id = uuid4()
+        qmap = {q.qid: uuid4() for q in dataset.questions}
+        self.datasets[key] = (ds_id, qmap)
+        return ds_id, qmap
+
+    async def get_chunk_spans(
+        self,
+        chunk_ids: Sequence[UUID],
+    ) -> dict[UUID, tuple[str, int, int]]:
+        spans: dict[UUID, tuple[str, int, int]] = {}
+        for cid in chunk_ids:
+            chunk = self._ing.chunks.get(cid)
+            if chunk is None:
+                continue
+            doc = self._ing.documents[chunk.document_id]
+            spans[cid] = (doc.source_uri, chunk.char_start, chunk.char_end)
+        return spans
+
+    async def create_eval_run(
+        self,
+        *,
+        dataset_id: UUID,
+        experiment_name: str,
+        config: dict[str, object],
+        git_sha: str,
+        started_at: datetime,
+    ) -> UUID:
+        rid = uuid4()
+        self.runs[rid] = {
+            "dataset_id": dataset_id,
+            "experiment_name": experiment_name,
+            "config": config,
+            "git_sha": git_sha,
+            "started_at": started_at,
+            "status": EvalRunStatus.RUNNING,
+        }
+        return rid
+
+    async def save_eval_results(
+        self,
+        eval_run_id: UUID,
+        results: Sequence[EvalResultRecord],
+    ) -> None:
+        self.results[eval_run_id] = list(results)
+
+    async def complete_eval_run(
+        self,
+        eval_run_id: UUID,
+        *,
+        status: EvalRunStatus,
+        metrics: EvalAggregateMetrics,
+        finished_at: datetime,
+    ) -> None:
+        self.runs[eval_run_id]["status"] = status
+        self.runs[eval_run_id]["metrics"] = metrics
+        self.runs[eval_run_id]["finished_at"] = finished_at

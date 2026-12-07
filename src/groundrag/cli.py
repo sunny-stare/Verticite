@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -92,7 +93,11 @@ def ingest(
 ) -> None:
     """Ingest a corpus into PostgreSQL and embed/index chunks into Qdrant."""
     settings = Settings()
-    configure_logging(log_level=settings.log_level, environment=settings.environment)
+    configure_logging(
+        log_level=settings.log_level,
+        environment=settings.environment,
+        stream=sys.stderr,
+    )
     request = IngestRequest(
         corpus=corpus,
         chunking=ChunkingConfigDTO(

@@ -1,0 +1,18 @@
+experiment_name: smoke_eval_mini
+dataset_name: eval_mini
+dataset_version: "1.0.0"
+dataset_path: tests/fixtures/eval_mini
+corpus: pg_sample
+corpora_dir: tests/fixtures/docs
+chunking:
+  strategy: heading_aware
+  chunk_size_tokens: 50
+  overlap_tokens: 10
+dense_model: fake
+retrieval_mode: dense
+rerank: false
+top_k: 5
+k_values: [1, 3, 5]
+overlap_threshold: 0.5
+bootstrap_resamples: 100
+seed: 42

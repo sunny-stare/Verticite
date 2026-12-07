@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 class _EmbeddingModel(Protocol):
-    def get_sentence_embedding_dimension(self) -> int | None: ...
+    def get_embedding_dimension(self) -> int | None: ...
 
     def encode(
         self,
@@ -37,7 +37,7 @@ class SentenceTransformerEmbedder:
     def dim(self) -> int:
         """Return embedding vector dimensionality."""
         if self._model is not None:
-            detected = self._model.get_sentence_embedding_dimension()
+            detected = self._model.get_embedding_dimension()
             if detected is not None:
                 return int(detected)
         return self._dim
@@ -46,7 +46,7 @@ class SentenceTransformerEmbedder:
         if self._model is None:
             loaded = SentenceTransformer(self.name)
             self._model = cast("_EmbeddingModel", loaded)
-            detected = self._model.get_sentence_embedding_dimension()
+            detected = self._model.get_embedding_dimension()
             if detected is not None:
                 self._dim = int(detected)
         return self._model

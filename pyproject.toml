@@ -102,3 +102,9 @@ name = "Core adapters independent of API and services"
 type = "forbidden"
 source_modules = ["groundrag.embeddings", "groundrag.llm", "groundrag.ingestion", "groundrag.retrieval"]
 forbidden_modules = ["groundrag.api", "groundrag.services"]
+
+[[tool.importlinter.contracts]]
+name = "Evaluation never imports API"
+type = "forbidden"
+source_modules = ["groundrag.evaluation"]
+forbidden_modules = ["groundrag.api"]

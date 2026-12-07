@@ -13,6 +13,7 @@ from groundrag.config import Environment
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, MutableMapping
+    from typing import TextIO
 
 REDACTED = "[REDACTED]"
 
@@ -109,9 +110,11 @@ def configure_logging(
     *,
     log_level: str = "INFO",
     environment: Environment = Environment.LOCAL,
+    stream: TextIO | None = None,
 ) -> None:
     """Configure structlog and stdlib logging."""
     shared_processors = _build_shared_processors()
+    target_stream = stream if stream is not None else sys.stdout
     use_console = environment == Environment.LOCAL and sys.stderr.isatty()
     renderer: structlog.types.Processor = (
         structlog.dev.ConsoleRenderer() if use_console else structlog.processors.JSONRenderer()
@@ -135,7 +138,7 @@ def configure_logging(
         ],
     )
 
-    handler = logging.StreamHandler(sys.stdout)
+    handler = logging.StreamHandler(target_stream)
     handler.setFormatter(formatter)
 
     root_logger = logging.getLogger()
