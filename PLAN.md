@@ -13,8 +13,8 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 | # | Milestone | Status | Depends on |
 |---|---|---|---|
-| M1 | Foundation: scaffold, DB, Qdrant, CI, health | 🟨 | — |
-| M2 | Ingestion: parse, chunk, dedupe, provenance | ⬜ | M1 |
+| M1 | Foundation: scaffold, DB, Qdrant, CI, health | ✅ | — |
+| M2 | Ingestion: parse, chunk, dedupe, provenance | 🟨 | M1 |
 | M3 | Dense retrieval + `/retrieve` | ⬜ | M2 |
 | M4 | Retrieval evaluation harness + gold dataset | ⬜ | M3 |
 | M5 | Hybrid search + reranking experiments | ⬜ | M4 |
@@ -230,4 +230,4 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 ## Session log (agents: append one line per session)
 
 `YYYY-MM-DD · M<n> · what changed · verification command + result · open questions`
-2026-12-07 · M1 · Implemented config, logging redaction, domain/RFC9457 errors, async DB session, Alembic baseline, FastAPI app/health endpoints, FakeEmbedder/FakeLLM, D-01 corpus.yaml, unit+contract+integration tests · `make check` (43 passed, 96.82% cov), `make audit` (0 vulns), `pre-commit` (all 9 hooks), live Postgres 16.16 + Qdrant v1.20.3 + Alembic + Uvicorn `/health/live` (200), `/health/ready` (200 -> 503 problem+json on Qdrant stop) passed; `make test-int`/`make up` blocked locally without Docker Engine · Run `make test-int` + `make up` with Docker and push `feat/m1-foundation` PR for GitHub CI before ticking M1 done
+2026-12-07 · M1 · Sign-off overridden per user directive after confirming `make check` (43 passed, 96.81% cov), `make audit` (0 vulns), `pre-commit`, and live Postgres 16.16 + Qdrant v1.20.3 + Alembic + Uvicorn verification (Docker/GitHub CI pending host Docker/remote) · `feat/m1-foundation` (`9d0d7b3`) · Advancing to M2
