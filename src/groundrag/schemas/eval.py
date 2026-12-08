@@ -108,8 +108,23 @@ class BootstrapCI(BaseModel):
     ci_high: float
 
 
+class AnswerEvalMetrics(BaseModel):
+    """Aggregate answer-quality, citation, abstention, and cost metrics for full-pipeline eval."""
+
+    model_config = ConfigDict(frozen=True)
+
+    faithfulness: BootstrapCI | None = None
+    citation_precision: BootstrapCI | None = None
+    citation_coverage: BootstrapCI | None = None
+    answer_correctness: BootstrapCI | None = None
+    unanswerable_abstain_rate: float | None = None
+    false_abstain_rate: float | None = None
+    total_cost_usd: float = 0.0
+    cost_per_query_usd: float = 0.0
+
+
 class EvalAggregateMetrics(BaseModel):
-    """Aggregate retrieval metrics and per-category breakdown stored on `eval_runs`."""
+    """Aggregate retrieval and optional answer metrics stored on `eval_runs`."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -123,6 +138,7 @@ class EvalAggregateMetrics(BaseModel):
     latency_p50_ms: float
     latency_p95_ms: float
     by_category: dict[str, dict[str, float]] = Field(default_factory=dict)
+    answer_metrics: AnswerEvalMetrics | None = None
 
 
 class EvalResultRecord(BaseModel):
@@ -132,6 +148,7 @@ class EvalResultRecord(BaseModel):
 
     qid: str
     question_id: UUID | None = None
+    agent_run_id: UUID | None = None
     answerable: bool
     category: str
     retrieved_chunk_ids: tuple[UUID, ...]
@@ -139,9 +156,15 @@ class EvalResultRecord(BaseModel):
     recall_at_k: dict[str, float]
     mrr: float
     ndcg: float
+    faithfulness: float | None = None
+    citation_precision: float | None = None
+    citation_coverage: float | None = None
+    answer_correct: bool | None = None
     abstained: bool = False
+    abstention_correct: bool | None = None
     latency_ms: int = 0
     cost_usd: float = 0.0
+    judge_rationale: str | None = None
 
 
 class EvalRunSummary(BaseModel):

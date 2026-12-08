@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from groundrag.db.base import Base
-from groundrag.schemas.agent import AgentRunStatus, MessageRole, QueryClass
+from groundrag.schemas.agent import AgentRunStatus, ApprovalStatus, MessageRole, QueryClass
 from groundrag.schemas.retrieval import RetrievalStage
 
 
@@ -60,6 +60,15 @@ def _retrieval_stage_enum() -> SAEnum:
     return SAEnum(
         RetrievalStage,
         name="retrieval_stage",
+        native_enum=True,
+        values_callable=lambda obj: [item.value for item in obj],
+    )
+
+
+def _approval_status_enum() -> SAEnum:
+    return SAEnum(
+        ApprovalStatus,
+        name="approval_status",
         native_enum=True,
         values_callable=lambda obj: [item.value for item in obj],
     )
@@ -155,6 +164,7 @@ class AgentRun(Base):
     steps: Mapped[list["AgentStep"]] = relationship(back_populates="agent_run")
     passages: Mapped[list["RetrievedPassage"]] = relationship(back_populates="agent_run")
     citations: Mapped[list["CitationRecord"]] = relationship(back_populates="agent_run")
+    tool_calls: Mapped[list["ToolCall"]] = relationship(back_populates="agent_run")
 
 
 class AgentStep(Base):
@@ -221,10 +231,15 @@ class CitationRecord(Base):
         ForeignKey("agent_runs.id", ondelete="CASCADE"),
         nullable=False,
     )
-    chunk_id: Mapped[UUID] = mapped_column(
+    chunk_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("chunks.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
+    )
+    tool_call_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("tool_calls.id", ondelete="CASCADE"),
+        nullable=True,
     )
     ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
     quote: Mapped[str] = mapped_column(Text, nullable=False)
@@ -233,3 +248,31 @@ class CitationRecord(Base):
     validation_method: Mapped[str] = mapped_column(Text, nullable=False)
 
     agent_run: Mapped[AgentRun] = relationship(back_populates="citations")
+
+
+class ToolCall(Base):
+    """Bounded tool invocation and approval gate record for an `AgentRun`."""
+
+    __tablename__ = "tool_calls"
+    __table_args__ = (Index("ix_tool_calls_run_id", "agent_run_id"),)
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    agent_run_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("agent_runs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    tool_name: Mapped[str] = mapped_column(Text, nullable=False)
+    args: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict)
+    result: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+    consequential: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    approval_status: Mapped[ApprovalStatus] = mapped_column(
+        _approval_status_enum(),
+        nullable=False,
+        default=ApprovalStatus.NOT_REQUIRED,
+    )
+    decided_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    agent_run: Mapped[AgentRun] = relationship(back_populates="tool_calls")

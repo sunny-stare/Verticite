@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
+from uuid import UUID
 
 import typer
 from qdrant_client import AsyncQdrantClient
@@ -27,10 +29,18 @@ from groundrag.embeddings.base import (  # noqa: E402
 )
 from groundrag.embeddings.sparse import FastEmbedSparseEmbedder  # noqa: E402
 from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder  # noqa: E402
+from groundrag.evaluation.answer_metrics import CorrectnessJudgeOutput  # noqa: E402
 from groundrag.evaluation.dataset import load_eval_dataset, load_experiment_config  # noqa: E402
+from groundrag.evaluation.faithfulness import (  # noqa: E402
+    ClaimSupportItem,
+    FaithfulnessJudgeOutput,
+)
 from groundrag.evaluation.runner import EvalRunner  # noqa: E402
 from groundrag.ingestion.pipeline import compute_chunking_config_hash  # noqa: E402
+from groundrag.llm.factory import build_llm_client  # noqa: E402
+from groundrag.llm.fake import FakeLLM  # noqa: E402
 from groundrag.logging import configure_logging  # noqa: E402
+from groundrag.repositories.agent_repo import SqlAlchemyAgentRepository  # noqa: E402
 from groundrag.repositories.eval_repo import SqlAlchemyEvalRepository  # noqa: E402
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository  # noqa: E402
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository  # noqa: E402
@@ -38,12 +48,22 @@ from groundrag.retrieval.dense import DenseRetriever  # noqa: E402
 from groundrag.retrieval.hybrid import HybridRetriever  # noqa: E402
 from groundrag.retrieval.qdrant_store import QdrantVectorStore  # noqa: E402
 from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker  # noqa: E402
+from groundrag.schemas.agent import (  # noqa: E402
+    ClassifyOutput,
+    DraftCitation,
+    GenerateOutput,
+    GradeEvidenceOutput,
+    QueryClass,
+)
 from groundrag.schemas.ingestion import IngestRequest  # noqa: E402
 from groundrag.services.indexing_service import IndexingService  # noqa: E402
 from groundrag.services.ingestion_service import IngestionService  # noqa: E402
+from groundrag.services.query_service import QueryService  # noqa: E402
 from groundrag.services.retrieval_service import RetrievalService  # noqa: E402
 
 if TYPE_CHECKING:
+    from pydantic import BaseModel
+
     from groundrag.schemas.eval import (
         EvalExperimentConfig,
         EvalRunSummary,
@@ -69,9 +89,46 @@ def _build_reranker(cfg: EvalExperimentConfig, *, use_fakes: bool) -> Reranker |
     return CrossEncoderReranker(cfg.reranker_model or "BAAI/bge-reranker-base")
 
 
+_PASSAGE_RE = re.compile(r'<passage[^>]*chunk_id="([^"]+)"[^>]*>\n(.*?)\n</passage>', re.DOTALL)
+
+
+def _fake_eval_responder(_system: str, user: str, schema: type[BaseModel]) -> BaseModel:
+    out: BaseModel | None = None
+    if schema is ClassifyOutput:
+        lower = user.lower()
+        qclass = (
+            QueryClass.OUT_OF_SCOPE
+            if ("redis" in lower or "mysql" in lower)
+            else QueryClass.FACTUAL
+        )
+        out = ClassifyOutput(query_class=qclass)
+    elif schema is GradeEvidenceOutput:
+        out = GradeEvidenceOutput(sufficient=True)
+    elif schema is GenerateOutput:
+        match = _PASSAGE_RE.search(user)
+        if match is None:
+            out = GenerateOutput(answer="No evidence.", citations=())
+        else:
+            cid = UUID(match.group(1))
+            quote = " ".join(match.group(2).split()[:6])
+            out = GenerateOutput(
+                answer=f"Based on the documentation: {quote} [1].",
+                citations=(DraftCitation(marker=1, chunk_id=cid, quote=quote),),
+            )
+    elif schema is FaithfulnessJudgeOutput:
+        out = FaithfulnessJudgeOutput(
+            claims=(ClaimSupportItem(claim="Supported claim.", supported=True),)
+        )
+    elif schema is CorrectnessJudgeOutput:
+        out = CorrectnessJudgeOutput(correct=True, rationale="Matches reference.")
+    return out if out is not None else schema.model_validate({})
+
+
 async def _run_with_fakes(
     cfg: EvalExperimentConfig,
     dataset: LoadedEvalDataset,
+    *,
+    full: bool = False,
 ) -> EvalRunSummary:
     fakes_mod = importlib.import_module("tests.fakes")
     ing_repo = fakes_mod.InMemoryIngestionRepository()
@@ -108,13 +165,34 @@ async def _run_with_fakes(
         retrieval_svc,
         clock=lambda: datetime(2026, 12, 7, 12, 0, tzinfo=UTC),
     )
-    return await runner.run_retrieval_eval(dataset, cfg, collection_name=col.name)
+    if not full:
+        return await runner.run_retrieval_eval(dataset, cfg, collection_name=col.name)
+
+    fake_llm = FakeLLM(responder=_fake_eval_responder)
+    query_svc = QueryService(
+        agent_repo=fakes_mod.InMemoryAgentRepository(),
+        index_repo=idx_repo,
+        llm=fake_llm,
+        dense_retriever=dense_ret,
+        hybrid_retriever=hybrid_ret,
+        default_dense_model=embedder.name,
+        llm_model="fake-llm",
+    )
+    return await runner.run_full_eval(
+        dataset,
+        cfg,
+        query_service=query_svc,
+        judge_llm=fake_llm,
+        collection_name=col.name,
+    )
 
 
 async def _run_with_real_infra(
     cfg: EvalExperimentConfig,
     dataset: LoadedEvalDataset,
     settings: Settings,
+    *,
+    full: bool = False,
 ) -> EvalRunSummary:
     engine = create_engine(settings.database_url)
     session_factory = create_session_factory(engine)
@@ -168,11 +246,42 @@ async def _run_with_real_infra(
                 hybrid_retriever=hybrid_ret,
                 default_dense_model=embedder.name,
             )
-            summary = await EvalRunner(eval_repo, retrieval_svc).run_retrieval_eval(
-                dataset,
-                cfg,
-                collection_name=col.name,
-            )
+            runner = EvalRunner(eval_repo, retrieval_svc)
+            if not full:
+                summary = await runner.run_retrieval_eval(
+                    dataset,
+                    cfg,
+                    collection_name=col.name,
+                )
+            else:
+                gen_llm = build_llm_client(
+                    settings.llm_provider,
+                    base_url=settings.llm_base_url,
+                    api_key=settings.llm_api_key,
+                    model=settings.llm_model,
+                )
+                judge_llm = build_llm_client(
+                    settings.judge_provider,
+                    base_url=settings.judge_base_url,
+                    api_key=settings.judge_api_key,
+                    model=settings.judge_model,
+                )
+                query_svc = QueryService(
+                    agent_repo=SqlAlchemyAgentRepository(session),
+                    index_repo=idx_repo,
+                    llm=gen_llm,
+                    dense_retriever=dense_ret,
+                    hybrid_retriever=hybrid_ret,
+                    default_dense_model=embedder.name,
+                    llm_model=settings.llm_model,
+                )
+                summary = await runner.run_full_eval(
+                    dataset,
+                    cfg,
+                    query_service=query_svc,
+                    judge_llm=judge_llm,
+                    collection_name=col.name,
+                )
             await session.commit()
             return summary
     finally:
@@ -184,6 +293,10 @@ async def _run_with_real_infra(
 def main(
     experiment: Annotated[Path, typer.Option("--experiment", help="Path to experiment YAML")],
     fakes: Annotated[bool, typer.Option("--fakes", help="Run in-memory with FakeEmbedder")] = False,
+    full: Annotated[
+        bool,
+        typer.Option("--full", help="Run full-pipeline agent + answer-quality evaluation"),
+    ] = False,
     output: Annotated[
         Path | None,
         typer.Option("--output", help="Optional JSON output path"),
@@ -203,9 +316,9 @@ def main(
         version=cfg.dataset_version,
     )
     summary = (
-        asyncio.run(_run_with_fakes(cfg, dataset))
+        asyncio.run(_run_with_fakes(cfg, dataset, full=full))
         if fakes
-        else asyncio.run(_run_with_real_infra(cfg, dataset, settings))
+        else asyncio.run(_run_with_real_infra(cfg, dataset, settings, full=full))
     )
     rendered = summary.model_dump_json(indent=2)
     if output is not None:

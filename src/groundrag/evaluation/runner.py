@@ -8,6 +8,13 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from groundrag.evaluation.answer_metrics import (
+    compute_abstention_rates,
+    evaluate_abstention,
+    evaluate_correctness,
+)
+from groundrag.evaluation.citation_metrics import citation_coverage, citation_precision
+from groundrag.evaluation.faithfulness import evaluate_faithfulness
 from groundrag.evaluation.retrieval_metrics import (
     bootstrap_ci,
     compute_retrieval_hits,
@@ -18,7 +25,10 @@ from groundrag.evaluation.retrieval_metrics import (
     reciprocal_rank,
 )
 from groundrag.repositories.eval_repo import EvalRepository, build_summary
+from groundrag.schemas.agent import AgentRunStatus, QueryOptions, QueryRequest
 from groundrag.schemas.eval import (
+    AnswerEvalMetrics,
+    BootstrapCI,
     EvalAggregateMetrics,
     EvalExperimentConfig,
     EvalResultRecord,
@@ -31,6 +41,8 @@ from groundrag.schemas.retrieval import RetrievalFilters, RetrieveRequest
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from groundrag.llm.base import LLMClient, LLMParams
+    from groundrag.services.query_service import QueryService
     from groundrag.services.retrieval_service import RetrievalService
 
 
@@ -172,10 +184,196 @@ class EvalRunner:
             finished_at=finished_at,
         )
 
+    async def run_full_eval(
+        self,
+        dataset: LoadedEvalDataset,
+        config: EvalExperimentConfig,
+        *,
+        query_service: QueryService,
+        judge_llm: LLMClient,
+        judge_params: LLMParams | None = None,
+        collection_name: str | None = None,
+    ) -> EvalRunSummary:
+        """Run full-pipeline agent + answer-quality evaluation."""
+        started_at = self._clock()
+        git_sha = self._git_sha_provider()
+        dataset_id, qid_map = await self._repo.upsert_dataset(dataset)
+        run_config: dict[str, object] = {
+            **config.model_dump(mode="json"),
+            "dataset_content_hash": dataset.content_hash,
+            "mode": "full_pipeline",
+        }
+        run_id = await self._repo.create_eval_run(
+            dataset_id=dataset_id,
+            experiment_name=config.experiment_name,
+            config=run_config,
+            git_sha=git_sha,
+            started_at=started_at,
+        )
+
+        results: list[EvalResultRecord] = []
+        max_k = max(config.k_values) if config.k_values else config.top_k
+
+        for question in dataset.questions:
+            payload = await query_service.query(
+                QueryRequest(
+                    query=question.question,
+                    filters=RetrievalFilters(corpus=[config.corpus]),
+                    options=QueryOptions(
+                        top_k=min(20, config.top_k),
+                        mode=config.retrieval_mode,
+                        rerank=config.rerank,
+                        collection_name=collection_name,
+                    ),
+                )
+            )
+            trace = await query_service.get_run_trace(payload.run_id)
+            attempt1_chunks = [p.chunk_id for p in trace.retrieved_passages if p.attempt == 1]
+            chunk_ids = tuple(attempt1_chunks)
+            span_map = await self._repo.get_chunk_spans(chunk_ids)
+            chunk_spans = [span_map.get(cid, ("", 0, 0)) for cid in chunk_ids]
+
+            hits = compute_retrieval_hits(
+                chunk_spans,
+                question.gold_evidence,
+                threshold=config.overlap_threshold,
+            )
+            recalls = {
+                str(k): recall_at_k_spans(
+                    chunk_spans,
+                    question.gold_evidence,
+                    k,
+                    threshold=config.overlap_threshold,
+                )
+                for k in config.k_values
+            }
+            mrr = reciprocal_rank(hits)
+            ndcg = ndcg_at_k(hits, len(question.gold_evidence), max_k)
+
+            abstained = payload.status != AgentRunStatus.ANSWERED
+            abstention_ok = evaluate_abstention(
+                answerable=question.answerable,
+                abstained=abstained,
+            )
+
+            faith_report = await evaluate_faithfulness(payload, judge_llm, params=judge_params)
+            cit_prec = citation_precision(trace.citations)
+            cit_cov = (
+                citation_coverage(
+                    total_claims=faith_report.total_claims,
+                    cited_claims=len(payload.citations),
+                )
+                if not abstained
+                else None
+            )
+
+            correct_res = (
+                await evaluate_correctness(
+                    query=question.question,
+                    answer_text=payload.answer,
+                    reference_answer=question.reference_answer,
+                    judge_llm=judge_llm,
+                    params=judge_params,
+                )
+                if (not abstained and question.reference_answer)
+                else None
+            )
+            total_cost = (
+                payload.usage.cost_usd
+                + faith_report.cost_usd
+                + (correct_res.cost_usd if correct_res else 0.0)
+            )
+
+            results.append(
+                EvalResultRecord(
+                    qid=question.qid,
+                    question_id=qid_map.get(question.qid),
+                    agent_run_id=payload.run_id,
+                    answerable=question.answerable,
+                    category=question.category,
+                    retrieved_chunk_ids=chunk_ids,
+                    retrieval_hits=tuple(hits),
+                    recall_at_k=recalls,
+                    mrr=mrr,
+                    ndcg=ndcg,
+                    faithfulness=faith_report.score,
+                    citation_precision=cit_prec,
+                    citation_coverage=cit_cov,
+                    answer_correct=correct_res.correct if correct_res else None,
+                    abstained=abstained,
+                    abstention_correct=abstention_ok,
+                    latency_ms=payload.usage.latency_ms,
+                    cost_usd=round(total_cost, 6),
+                    judge_rationale=correct_res.rationale if correct_res else None,
+                )
+            )
+
+        answer_metrics = self._aggregate_answer_metrics(results, config)
+        metrics = self._aggregate(results, config, answer_metrics=answer_metrics)
+        finished_at = self._clock()
+        await self._repo.save_eval_results(run_id, results)
+        await self._repo.complete_eval_run(
+            run_id,
+            status=EvalRunStatus.COMPLETED,
+            metrics=metrics,
+            finished_at=finished_at,
+        )
+        return build_summary(
+            run_id=run_id,
+            dataset_id=dataset_id,
+            experiment_name=config.experiment_name,
+            dataset_name=dataset.name,
+            dataset_version=dataset.version,
+            git_sha=git_sha,
+            status=EvalRunStatus.COMPLETED,
+            config=run_config,
+            metrics=metrics,
+            results=results,
+            started_at=started_at,
+            finished_at=finished_at,
+        )
+
+    def _aggregate_answer_metrics(
+        self,
+        results: Sequence[EvalResultRecord],
+        config: EvalExperimentConfig,
+    ) -> AnswerEvalMetrics:
+        def _opt_ci(values: list[float]) -> BootstrapCI | None:
+            if not values:
+                return None
+            return bootstrap_ci(
+                values,
+                n_resamples=config.bootstrap_resamples,
+                seed=config.seed,
+            )
+
+        faith_vals = [r.faithfulness for r in results if r.faithfulness is not None]
+        prec_vals = [r.citation_precision for r in results if r.citation_precision is not None]
+        cov_vals = [r.citation_coverage for r in results if r.citation_coverage is not None]
+        corr_vals = [
+            1.0 if r.answer_correct else 0.0 for r in results if r.answer_correct is not None
+        ]
+        unans_rate, false_abs_rate = compute_abstention_rates(
+            [(r.answerable, r.abstained) for r in results]
+        )
+        total_cost = sum(r.cost_usd for r in results)
+        return AnswerEvalMetrics(
+            faithfulness=_opt_ci(faith_vals),
+            citation_precision=_opt_ci(prec_vals),
+            citation_coverage=_opt_ci(cov_vals),
+            answer_correctness=_opt_ci(corr_vals),
+            unanswerable_abstain_rate=unans_rate,
+            false_abstain_rate=false_abs_rate,
+            total_cost_usd=round(total_cost, 6),
+            cost_per_query_usd=round(total_cost / len(results), 6) if results else 0.0,
+        )
+
     def _aggregate(
         self,
         results: Sequence[EvalResultRecord],
         config: EvalExperimentConfig,
+        *,
+        answer_metrics: AnswerEvalMetrics | None = None,
     ) -> EvalAggregateMetrics:
         answerable = [r for r in results if r.answerable]
         unanswerable_count = len(results) - len(answerable)
@@ -236,4 +434,5 @@ class EvalRunner:
             latency_p50_ms=percentile(latencies, 50.0),
             latency_p95_ms=percentile(latencies, 95.0),
             by_category=by_category,
+            answer_metrics=answer_metrics,
         )

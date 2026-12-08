@@ -12,17 +12,26 @@ from groundrag.embeddings.base import Embedder, SparseEmbedder
 from groundrag.errors import DependencyUnavailableError
 from groundrag.llm.base import LLMClient
 from groundrag.logging import get_logger
-from groundrag.repositories.agent_repo import SqlAlchemyAgentRepository
+from groundrag.repositories.agent_repo import (
+    PostgresDocLookupProvider,
+    SqlAlchemyAgentRepository,
+)
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
 from groundrag.retrieval.base import VectorStore
 from groundrag.retrieval.dense import DenseRetriever
 from groundrag.retrieval.hybrid import HybridRetriever
 from groundrag.retrieval.rerank import Reranker
+from groundrag.services.approval_service import ApprovalService
 from groundrag.services.indexing_service import IndexingService
 from groundrag.services.ingestion_service import IngestionService
 from groundrag.services.query_service import QueryService
 from groundrag.services.retrieval_service import RetrievalService
+from groundrag.tools.calculator import CalculatorTool
+from groundrag.tools.consequential import CreateTicketTool
+from groundrag.tools.doc_lookup import DocLookupTool
+from groundrag.tools.registry import ToolRegistry
+from groundrag.tracing.base import NoopTracer, RunTracer
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -200,11 +209,27 @@ def get_llm_client(request: Request) -> LLMClient:
     return cast("LLMClient", request.app.state.llm_client)
 
 
+def get_run_tracer(request: Request) -> RunTracer:
+    """Return configured RunTracer instance from app state."""
+    return cast("RunTracer", getattr(request.app.state, "run_tracer", NoopTracer()))
+
+
+def build_default_tool_registry(session: "AsyncSession") -> ToolRegistry:
+    """Build the default bounded ToolRegistry for the request session."""
+    return ToolRegistry(
+        [
+            CalculatorTool(),
+            DocLookupTool(PostgresDocLookupProvider(session)),
+            CreateTicketTool(),
+        ]
+    )
+
+
 def get_query_service(
     request: Request,
     session: Annotated["AsyncSession", Depends(get_db_session)],
 ) -> QueryService:
-    """Construct a QueryService wired with Postgres repos, retrievers, and LLMClient."""
+    """Construct a QueryService wired with Postgres repos, retrievers, tools, and LLMClient."""
     settings = get_settings(request)
     embedder = get_embedder(request)
     sparse_embedder = get_sparse_embedder(request)
@@ -224,6 +249,29 @@ def get_query_service(
         hybrid_retriever=hybrid_ret,
         default_dense_model=settings.embedding_model,
         llm_model=settings.llm_model,
+        tools=build_default_tool_registry(session),
+        tracer=get_run_tracer(request),
+    )
+
+
+def get_approval_service(
+    request: Request,
+    session: Annotated["AsyncSession", Depends(get_db_session)],
+) -> ApprovalService:
+    """Construct an ApprovalService for resuming or rejecting pending tool calls."""
+    settings = get_settings(request)
+    dense_ret = DenseRetriever(
+        get_embedder(request),
+        get_vector_store(request),
+        reranker=get_reranker(request),
+    )
+    return ApprovalService(
+        agent_repo=SqlAlchemyAgentRepository(session),
+        llm=get_llm_client(request),
+        retriever=dense_ret,
+        tools=build_default_tool_registry(session),
+        llm_model=settings.llm_model,
+        tracer=get_run_tracer(request),
     )
 
 

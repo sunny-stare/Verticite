@@ -22,6 +22,7 @@ async def generate_node(state: AgentState, deps: AgentDeps) -> dict[str, object]
     started = time.perf_counter()
     query = state["query"]
     chunks = state.get("retrieved_chunks", [])
+    tool_calls = state.get("tool_calls", [])
     feedback = state.get("validation_feedback", "")
     feedback_block = (
         f"Previous citation validation failed: {feedback}. Fix all citation errors.\n"
@@ -32,7 +33,7 @@ async def generate_node(state: AgentState, deps: AgentDeps) -> dict[str, object]
     template = load_prompt("generate")
     system, user = template.render(
         query=query,
-        evidence=format_evidence_block(chunks),
+        evidence=format_evidence_block(chunks, tool_calls),
         validation_feedback=feedback_block,
     )
 

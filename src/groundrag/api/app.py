@@ -15,7 +15,7 @@ from qdrant_client import AsyncQdrantClient
 from groundrag.api.deps import PostgresReadinessProbe, QdrantReadinessProbe
 from groundrag.api.errors import register_exception_handlers
 from groundrag.api.v1 import v1_router
-from groundrag.config import Environment, LLMProvider, Settings
+from groundrag.config import Environment, LLMProvider, Settings, TracingBackend
 from groundrag.db.session import create_engine, create_session_factory
 from groundrag.embeddings.base import Embedder, FakeEmbedder, FakeSparseEmbedder, SparseEmbedder
 from groundrag.embeddings.sparse import FastEmbedSparseEmbedder
@@ -25,6 +25,8 @@ from groundrag.llm.fake import FakeLLM
 from groundrag.logging import bind_log_context, clear_log_context, configure_logging, get_logger
 from groundrag.retrieval.qdrant_store import QdrantVectorStore
 from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker
+from groundrag.tracing.base import NoopTracer, RunTracer
+from groundrag.tracing.langfuse_tracer import LangfuseTracer
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -40,6 +42,16 @@ def _resolve_request_id(raw: str | None) -> str:
     if raw is not None and _REQUEST_ID_PATTERN.fullmatch(raw):
         return raw
     return str(uuid4())
+
+
+def _build_run_tracer(settings: Settings) -> RunTracer:
+    if settings.tracing_backend == TracingBackend.LANGFUSE:
+        return LangfuseTracer(
+            public_key=settings.langfuse_public_key,
+            secret_key=settings.langfuse_secret_key,
+            base_url=settings.langfuse_base_url,
+        )
+    return NoopTracer()
 
 
 def _build_lifespan(
@@ -94,6 +106,8 @@ def _build_lifespan(
                 model=settings.llm_model,
             )
 
+        run_tracer = _build_run_tracer(settings)
+
         app.state.settings = settings
         app.state.engine = engine
         app.state.session_factory = session_factory
@@ -103,6 +117,7 @@ def _build_lifespan(
         app.state.sparse_embedder = sparse_embedder
         app.state.reranker = reranker
         app.state.llm_client = llm_client
+        app.state.run_tracer = run_tracer
         app.state.vector_store = QdrantVectorStore(qdrant_client)
         app.state.postgres_probe = PostgresReadinessProbe(
             engine,
@@ -115,6 +130,9 @@ def _build_lifespan(
         try:
             yield
         finally:
+            tracer_close = getattr(run_tracer, "aclose", None)
+            if callable(tracer_close):
+                await tracer_close()
             aclose = getattr(llm_client, "aclose", None)
             if callable(aclose):
                 await aclose()

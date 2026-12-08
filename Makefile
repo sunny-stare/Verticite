@@ -44,4 +44,4 @@ migrate: ## apply DB migrations
 	uv run alembic upgrade head
 
 eval-smoke: ## mini eval dataset end-to-end with fakes
-	uv run python scripts/run_eval.py --experiment eval/experiments/smoke.yaml --fakes
+	uv run python scripts/run_eval.py --experiment eval/experiments/smoke.yaml --fakes --full

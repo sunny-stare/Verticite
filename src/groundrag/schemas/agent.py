@@ -51,6 +51,15 @@ class MessageRole(StrEnum):
     ASSISTANT = "assistant"
 
 
+class ApprovalStatus(StrEnum):
+    """Approval gate state for a tool call."""
+
+    NOT_REQUIRED = "not_required"
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
 class Citation(BaseModel):
     """Validated citation linking an inline `[n]` marker to a retrieved chunk quote."""
 
@@ -195,9 +204,27 @@ class DraftCitation(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     marker: int = Field(ge=1)
-    chunk_id: UUID
+    chunk_id: UUID | None = None
+    tool_call_id: UUID | None = None
     quote: str = Field(min_length=1)
     claim_text: str = ""
+
+    @model_validator(mode="after")
+    def _validate_target(self) -> Self:
+        if (self.chunk_id is None) == (self.tool_call_id is None):
+            msg = "Citation must specify exactly one of chunk_id or tool_call_id"
+            raise ValueError(msg)
+        return self
+
+
+class ToolSelectionOutput(BaseModel):
+    """Structured output from the `tools` node selecting a single bounded tool call."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tool_name: str = Field(min_length=1, max_length=64)
+    args: dict[str, object] = Field(default_factory=dict)
+    reason: str = ""
 
 
 class GenerateOutput(BaseModel):
@@ -243,12 +270,50 @@ class CitationTraceDTO(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    chunk_id: UUID
+    chunk_id: UUID | None = None
+    tool_call_id: UUID | None = None
     ordinal: int = Field(ge=1)
     quote: str
     claim_text: str
     validated: bool
     validation_method: str
+
+
+class ToolCallTraceDTO(BaseModel):
+    """Serialized tool call record for an agent run trace."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    tool_name: str
+    args: dict[str, object]
+    result: dict[str, object] | None = None
+    consequential: bool
+    approval_status: ApprovalStatus
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+    error: str | None = None
+
+
+class ApprovalDecisionRequest(BaseModel):
+    """Request body for `POST /api/v1/approvals/{tool_call_id}`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    approved: bool
+    decided_by: str = Field(default="operator", min_length=1, max_length=120)
+    reason: str = Field(default="", max_length=500)
+
+
+class ApprovalDecisionResponse(BaseModel):
+    """Response body for `POST /api/v1/approvals/{tool_call_id}`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tool_call_id: UUID
+    approval_status: ApprovalStatus
+    run_id: UUID
+    answer: AnswerPayload
 
 
 class AgentRunDetailResponse(BaseModel):
@@ -285,3 +350,4 @@ class AgentRunTraceResponse(BaseModel):
     steps: tuple[AgentStepDTO, ...]
     retrieved_passages: tuple[RetrievedPassageTraceDTO, ...]
     citations: tuple[CitationTraceDTO, ...]
+    tool_calls: tuple[ToolCallTraceDTO, ...] = ()

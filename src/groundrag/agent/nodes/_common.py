@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
     from pydantic import BaseModel
 
+    from groundrag.agent.state import ToolCallRecord
     from groundrag.llm.base import LLMResult
     from groundrag.schemas.retrieval import RetrievedChunk
 
@@ -56,10 +57,11 @@ def accumulate_usage[T: BaseModel](
     }
 
 
-def format_evidence_block(chunks: Sequence[RetrievedChunk]) -> str:
-    """Format retrieved chunks as delimited untrusted data blocks for LLM prompts."""
-    if not chunks:
-        return "(no passages retrieved)"
+def format_evidence_block(
+    chunks: Sequence[RetrievedChunk],
+    tool_calls: Sequence[ToolCallRecord] = (),
+) -> str:
+    """Format retrieved chunks and tool outputs as delimited untrusted data blocks."""
     blocks: list[str] = []
     for idx, chunk in enumerate(chunks, start=1):
         section = " > ".join(chunk.section_path) if chunk.section_path else "N/A"
@@ -69,4 +71,12 @@ def format_evidence_block(chunks: Sequence[RetrievedChunk]) -> str:
             f"{chunk.text}\n"
             "</passage>"
         )
+    for tc in tool_calls:
+        blocks.append(
+            f'<tool_result tool_call_id="{tc.id}" tool="{tc.tool_name}">\n'
+            f"{tc.summary}\n"
+            "</tool_result>"
+        )
+    if not blocks:
+        return "(no passages or tool results available)"
     return "\n\n".join(blocks)

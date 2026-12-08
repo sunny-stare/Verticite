@@ -39,6 +39,7 @@ from groundrag.schemas.retrieval import (
     RetrievedChunk,
 )
 from groundrag.services.query_service import QueryService
+from tests.fakes import InMemoryAgentRepository
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -296,7 +297,7 @@ def test_query_and_runs_endpoints_roundtrip() -> None:
     dense = DenseRetriever(FakeEmbedder(), store)
     hybrid = HybridRetriever(FakeEmbedder(), FakeSparseEmbedder(), store)
     service = QueryService(
-        agent_repo=_InMemoryAgentRepo(),
+        agent_repo=InMemoryAgentRepository(),
         index_repo=_InMemoryIndexRepo(col),
         llm=llm,
         dense_retriever=dense,
@@ -338,7 +339,7 @@ def test_query_and_runs_endpoints_roundtrip() -> None:
 
 def test_query_rejects_unknown_filter_key_and_missing_collection() -> None:
     service = QueryService(
-        agent_repo=_InMemoryAgentRepo(),
+        agent_repo=InMemoryAgentRepository(),
         index_repo=_InMemoryIndexRepo(None),
         llm=FakeLLM(),
         dense_retriever=DenseRetriever(FakeEmbedder(), _StubVectorStore([])),

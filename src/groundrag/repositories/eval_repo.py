@@ -181,14 +181,21 @@ class SqlAlchemyEvalRepository:
                 EvalResult(
                     eval_run_id=eval_run_id,
                     question_id=r.question_id,
+                    agent_run_id=r.agent_run_id,
                     retrieved_chunk_ids=list(r.retrieved_chunk_ids),
                     retrieval_hits=list(r.retrieval_hits),
                     recall_at_k=dict(r.recall_at_k),
                     mrr=r.mrr,
                     ndcg=r.ndcg,
+                    faithfulness=r.faithfulness,
+                    citation_precision=r.citation_precision,
+                    citation_coverage=r.citation_coverage,
+                    answer_correct=r.answer_correct,
                     abstained=r.abstained,
+                    abstention_correct=r.abstention_correct,
                     latency_ms=r.latency_ms,
                     cost_usd=Decimal(str(r.cost_usd)),
+                    judge_rationale=r.judge_rationale,
                 )
             )
         await self._session.flush()

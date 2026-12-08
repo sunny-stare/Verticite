@@ -13,11 +13,13 @@ from groundrag.schemas.agent import (
     AbstainReason,
     AgentRunStatus,
     AnswerPayload,
+    ApprovalStatus,
     Citation,
     DraftCitation,
     QueryClass,
 )
 from groundrag.schemas.retrieval import RetrievalConfig, RetrievalStage, RetrievedChunk
+from groundrag.tools.registry import ToolRegistry
 
 
 class StepRecord(BaseModel):
@@ -45,6 +47,23 @@ class PassageRecord(BaseModel):
     attempt: int
 
 
+class ToolCallRecord(BaseModel):
+    """In-memory trace record for a bounded tool invocation."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    tool_name: str
+    args: dict[str, object]
+    result: dict[str, object] | None = None
+    summary: str = ""
+    consequential: bool = False
+    approval_status: ApprovalStatus = ApprovalStatus.NOT_REQUIRED
+    decided_by: str | None = None
+    reason: str = ""
+    error: str | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class AgentDeps:
     """Constructor-injected dependencies for LangGraph agent nodes."""
@@ -53,6 +72,7 @@ class AgentDeps:
     retriever: Retriever
     policy: AgentPolicy
     llm_params: LLMParams
+    tools: ToolRegistry | None = None
 
 
 class AgentState(TypedDict, total=False):
@@ -85,4 +105,8 @@ class AgentState(TypedDict, total=False):
     model_used: str
     prompt_versions: dict[str, str]
     steps: list[StepRecord]
+    tool_calls: list[ToolCallRecord]
+    pending_tool_call: ToolCallRecord | None
+    tool_call_count: int
+    tool_rejected: bool
     payload: AnswerPayload

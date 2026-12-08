@@ -8,9 +8,11 @@ import time
 from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
+from langgraph.checkpoint.memory import MemorySaver
+
 from groundrag.agent.graph import build_agent_graph
 from groundrag.agent.policies import AgentPolicy
-from groundrag.agent.state import AgentDeps, AgentState
+from groundrag.agent.state import AgentDeps, AgentState, StepRecord
 from groundrag.errors import DomainValidationError, NotFoundError
 from groundrag.llm.base import LLMClient, LLMParams
 from groundrag.retrieval.qdrant_store import DENSE_VECTOR_NAME
@@ -19,6 +21,7 @@ from groundrag.schemas.agent import (
     AgentRunStatus,
     AgentRunTraceResponse,
     AnswerPayload,
+    PendingApprovalInfo,
     QueryClass,
     QueryRequest,
     UsageInfo,
@@ -30,6 +33,8 @@ if TYPE_CHECKING:
     from groundrag.repositories.index_repo import IndexRepository
     from groundrag.retrieval.dense import DenseRetriever
     from groundrag.retrieval.hybrid import HybridRetriever
+    from groundrag.tools.registry import ToolRegistry
+    from groundrag.tracing.base import RunTracer
 
 
 def _resolve_git_sha() -> str:
@@ -62,6 +67,8 @@ class QueryService:
         default_dense_model: str,
         llm_model: str = "",
         policy: AgentPolicy | None = None,
+        tools: ToolRegistry | None = None,
+        tracer: RunTracer | None = None,
         git_sha: str | None = None,
     ) -> None:
         self._agent_repo = agent_repo
@@ -72,6 +79,8 @@ class QueryService:
         self._default_dense_model = default_dense_model
         self._llm_model = llm_model
         self._policy = policy or AgentPolicy()
+        self._tools = tools
+        self._tracer = tracer
         self._git_sha = git_sha or _resolve_git_sha()
 
     async def query(self, request: QueryRequest) -> AnswerPayload:
@@ -122,8 +131,9 @@ class QueryService:
             retriever=active_retriever,
             policy=self._policy,
             llm_params=LLMParams(model=self._llm_model),
+            tools=self._tools,
         )
-        graph = build_agent_graph(deps)
+        graph = build_agent_graph(deps, checkpointer=MemorySaver())
         initial_state: AgentState = {
             "run_id": run_id,
             "query": request.query,
@@ -131,6 +141,8 @@ class QueryService:
             "retrieval_config": retrieval_cfg,
             "retrieval_attempt": 0,
             "regeneration_count": 0,
+            "tool_call_count": 0,
+            "tool_calls": [],
             "steps": [],
             "all_passages": [],
             "prompt_versions": {},
@@ -143,29 +155,48 @@ class QueryService:
             "AgentState",
             await graph.ainvoke(
                 initial_state,
-                config={"recursion_limit": self._policy.recursion_limit},
+                config={
+                    "configurable": {"thread_id": str(run_id)},
+                    "recursion_limit": self._policy.recursion_limit,
+                },
             ),
         )
         total_ms = max(0, int((time.perf_counter() - started) * 1000))
 
-        raw_payload = final_state["payload"]
-        payload = raw_payload.model_copy(
-            update={
-                "usage": UsageInfo(
-                    latency_ms=total_ms,
-                    input_tokens=final_state.get("input_tokens", 0),
-                    output_tokens=final_state.get("output_tokens", 0),
-                    cost_usd=final_state.get("cost_usd", 0.0),
-                )
-            }
+        usage = UsageInfo(
+            latency_ms=total_ms,
+            input_tokens=final_state.get("input_tokens", 0),
+            output_tokens=final_state.get("output_tokens", 0),
+            cost_usd=final_state.get("cost_usd", 0.0),
         )
+        pending_tc = final_state.get("pending_tool_call")
+        steps: list[StepRecord] = list(final_state.get("steps", []))
+
+        if "__interrupt__" in final_state and pending_tc is not None:
+            status = AgentRunStatus.PENDING_APPROVAL
+            payload = AnswerPayload(
+                run_id=run_id,
+                status=status,
+                answer=(f"Approval required before executing tool '{pending_tc.tool_name}'."),
+                citations=(),
+                pending_approval=PendingApprovalInfo(
+                    tool_call_id=pending_tc.id,
+                    tool=pending_tc.tool_name,
+                    args=pending_tc.args,
+                    reason=pending_tc.reason,
+                ),
+                usage=usage,
+            )
+        else:
+            status = final_state.get("status", AgentRunStatus.ABSTAINED)
+            payload = final_state["payload"].model_copy(update={"usage": usage})
 
         await self._agent_repo.save_run_with_trace(
             run_id=run_id,
             conversation_id=request.conversation_id,
             query=request.query,
             query_class=final_state.get("query_class", QueryClass.FACTUAL),
-            status=final_state.get("status", AgentRunStatus.ABSTAINED),
+            status=status,
             answer=payload,
             retrieval_config=retrieval_cfg.model_dump(mode="json"),
             agent_policy=self._policy.model_dump(mode="json"),
@@ -176,10 +207,17 @@ class QueryService:
             output_tokens=payload.usage.output_tokens,
             cost_usd=payload.usage.cost_usd,
             git_sha=self._git_sha,
-            steps=final_state.get("steps", []),
+            steps=steps,
             passages=final_state.get("all_passages", []),
             citation_records=final_state.get("citation_records", []),
+            tool_calls=final_state.get("tool_calls", []),
+            pending_tool_call=pending_tc if status == AgentRunStatus.PENDING_APPROVAL else None,
         )
+
+        if self._tracer is not None:
+            trace = await self._agent_repo.get_run_trace(run_id)
+            if trace is not None:
+                await self._tracer.export_run(trace)
         return payload
 
     async def get_run(self, run_id: UUID) -> AgentRunDetailResponse:
