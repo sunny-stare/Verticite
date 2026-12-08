@@ -17,10 +17,31 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 | M2 | Ingestion: parse, chunk, dedupe, provenance | ✅ | M1 |
 | M3 | Dense retrieval + `/retrieve` | ✅ | M2 |
 | M4 | Retrieval evaluation harness + gold dataset | ✅ | M3 |
-| M5 | Hybrid search + reranking experiments | ⬜ | M4 |
+| M5 | Hybrid search + reranking experiments | ✅ | M4 |
 | M6 | Agent v1: LangGraph, cited answers, abstention | ⬜ | M5 |
 | M7 | Tools, approval gate, tracing, answer-quality eval | ⬜ | M6 |
 | M8 | Controlled experiments, report, deploy, demo | ⬜ | M7 |
+
+## Verticite — Repository & Production Quality Roadmap
+
+- **Project repository:** `https://github.com/sunny-stare/Verticite.git` (Python package: `groundrag`)
+- **Cross-conversation execution order:** `M1 ✅ → M2 ✅ → M3 ✅ → M4 ✅ → M5 ✅ → M6 → M7 → M8 → CI/Release → Live Demo`
+- **Branch/tag discipline:** work on `feat/m<n>-<slug>` branches, run `make check` (+ `test-int` / `eval-smoke` when relevant), never push directly to `main`; squash-merge via PRs. `v0` marks M1–M5 retrieval & eval baseline.
+
+| # | Production Quality Checklist | Status | Target Milestone / Verification |
+|---|---|---|---|
+| 1 | Professional README with clear problem statement | ⬜ | M8 (`README.md` problem statement, grounding invariants, verified metrics) |
+| 2 | Architecture diagram | ⬜ | M8 (`docs/diagrams/` ingestion, hybrid retrieval, LangGraph agent, deploy) |
+| 3 | Reproducible installation instructions | 🟨 | Scaffold done (`Makefile`, `uv.lock`, `DEVELOPMENT.md`); M8 verifies fresh `make up` → `/query` |
+| 4 | Sample dataset and evaluation methodology | ✅ | M4 (`eval/datasets/pg16-docs/1.0.0/`, `tests/fixtures/eval_mini/`, span-overlap rules) |
+| 5 | Actual experiment results and raw outputs | 🟨 | M5 retrieval done (`docs/results/m5-retrieval-comparison.{md,csv}`, `ADR-0008`); M7 adds agent/judge eval |
+| 6 | Screenshots or demonstration GIF | ⬜ | M8 (demo GIF + screenshots after live deploy) |
+| 7 | Automated unit and integration tests | 🟨 | M1–M5 green (`make check` 81 unit, 85.73% cov; 4 real Postgres/Qdrant int tests); M6–M8 extend |
+| 8 | GitHub Actions CI pipeline | 🟨 | `.github/workflows/{ci,release,deploy}.yml` present; activate on GitHub + branch protection |
+| 9 | Limitations and known failure modes | 🟨 | M5 `ADR-0008` notes CPU rerank latency + `nDCG` span rule; M7/M8 completes `docs/failure-cases.md` |
+| 10 | `.env.example` and proper secret handling | ✅ | `.env.example`, `SecretStr` in `config.py`, `detect-secrets` hook, `gitleaks` CI |
+| 11 | Meaningful commit history | ✅ | Sequential `feat/m1`..`feat/m5` Conventional Commits |
+| 12 | License and dataset attribution | 🟨 | `LICENSE` + `corpora/pg16-docs/corpus.yaml`; surface attribution explicitly in `README.md` at M8 |
 
 ---
 
@@ -28,7 +49,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 - [x] **D-01: Pick the narrow domain/corpus** (default: PostgreSQL 16 docs subset). Create `corpora/<name>/corpus.yaml`
       with sources, licenses, fetch date, and include/exclude rules. Target **30–150 documents**.
-- [ ] **Repo & GitHub setup** — follow `DEVELOPMENT.md` §2–§3 (scaffold files already exist; create the GitHub repo, enable security features, protect `main` after first CI run).
+- [x] **Repo & GitHub setup** — `https://github.com/sunny-stare/Verticite.git` configured (`origin`); follow `DEVELOPMENT.md` §2–§3 for branch protection & security features after first CI run.
 - [x] D-01 corpus is decided (PostgreSQL 16 docs subset); only change it now.
 - [ ] Define success metrics and targets you'll *report* (not promise): Recall@5, MRR, faithfulness, citation precision,
       false-abstain rate, p95 latency, cost/query.
