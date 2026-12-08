@@ -64,7 +64,7 @@ async def test_health_ready_and_alembic_with_real_postgres_and_qdrant() -> None:
                 assert ready_resp.status_code == 200
                 assert ready_resp.json()["status"] == "ok"
 
-                await anyio.to_thread.run_sync(qdrant.stop)
+                await anyio.to_thread.run_sync(qdrant.get_wrapped_container().stop)
                 down_resp = await client.get("/api/v1/health/ready")
                 assert down_resp.status_code == 503
                 assert down_resp.headers["content-type"].startswith(PROBLEM_MEDIA_TYPE)
