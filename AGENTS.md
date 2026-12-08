@@ -145,6 +145,7 @@ tests pass without running them.
 - Modifying `.github/workflows/*`, branch protection, `Dockerfile`, `docker-compose.prod.yml`, `Caddyfile` or `LICENSE` requires explicit user confirmation or milestone scope; explain changes clearly.
 - Never read, print or commit `.env`, `.env.prod`, SSH keys or tokens. If you see a secret, stop and tell the human to rotate it.
 - Running deploys, `gh repo` admin commands, or GitHub settings updates is allowed **only with explicit user confirmation** (and valid user-authenticated `gh` session; never bypass credentials).
+- Once the user explicitly asks and grants permission, the agent is authorized to commit, push, open/merge PRs, verify, change, update, and test internally and externally (never force-push or `--no-verify`).
 - One agent per branch. Parallel agents must use separate git worktrees.
 - Keep this file under ~20 KB (some tools truncate rule files at ~24 KB); put long material in `docs/` and link it.
 - Setup, IDE notes and the showcase checklist live in `DEVELOPMENT.md` — consult it before changing tooling.

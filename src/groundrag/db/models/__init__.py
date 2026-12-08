@@ -1,5 +1,13 @@
 """SQLAlchemy ORM models registered with Base.metadata."""
 
+from groundrag.db.models.agent import (
+    AgentRun,
+    AgentStep,
+    CitationRecord,
+    Conversation,
+    Message,
+    RetrievedPassage,
+)
 from groundrag.db.models.eval import EvalDataset, EvalQuestion, EvalResult, EvalRun
 from groundrag.db.models.ingestion import (
     Chunk,
@@ -12,8 +20,12 @@ from groundrag.db.models.ingestion import (
 )
 
 __all__ = [
+    "AgentRun",
+    "AgentStep",
     "Chunk",
     "ChunkingConfig",
+    "CitationRecord",
+    "Conversation",
     "Corpus",
     "Document",
     "EvalDataset",
@@ -23,4 +35,6 @@ __all__ = [
     "IndexCollection",
     "IngestionError",
     "IngestionJob",
+    "Message",
+    "RetrievedPassage",
 ]

@@ -10,7 +10,9 @@ from fastapi import Depends, Request
 from groundrag.db.session import check_database_health
 from groundrag.embeddings.base import Embedder, SparseEmbedder
 from groundrag.errors import DependencyUnavailableError
+from groundrag.llm.base import LLMClient
 from groundrag.logging import get_logger
+from groundrag.repositories.agent_repo import SqlAlchemyAgentRepository
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
 from groundrag.retrieval.base import VectorStore
@@ -19,6 +21,7 @@ from groundrag.retrieval.hybrid import HybridRetriever
 from groundrag.retrieval.rerank import Reranker
 from groundrag.services.indexing_service import IndexingService
 from groundrag.services.ingestion_service import IngestionService
+from groundrag.services.query_service import QueryService
 from groundrag.services.retrieval_service import RetrievalService
 
 if TYPE_CHECKING:
@@ -190,6 +193,38 @@ class IngestionTaskContext:
         self.embedder = embedder
         self.sparse_embedder = sparse_embedder
         self.vector_store = vector_store
+
+
+def get_llm_client(request: Request) -> LLMClient:
+    """Return configured LLMClient instance from app state."""
+    return cast("LLMClient", request.app.state.llm_client)
+
+
+def get_query_service(
+    request: Request,
+    session: Annotated["AsyncSession", Depends(get_db_session)],
+) -> QueryService:
+    """Construct a QueryService wired with Postgres repos, retrievers, and LLMClient."""
+    settings = get_settings(request)
+    embedder = get_embedder(request)
+    sparse_embedder = get_sparse_embedder(request)
+    reranker = get_reranker(request)
+    vector_store = get_vector_store(request)
+    dense_ret = DenseRetriever(embedder, vector_store, reranker=reranker)
+    hybrid_ret = (
+        HybridRetriever(embedder, sparse_embedder, vector_store, reranker=reranker)
+        if sparse_embedder is not None
+        else None
+    )
+    return QueryService(
+        agent_repo=SqlAlchemyAgentRepository(session),
+        index_repo=SqlAlchemyIndexRepository(session),
+        llm=get_llm_client(request),
+        dense_retriever=dense_ret,
+        hybrid_retriever=hybrid_ret,
+        default_dense_model=settings.embedding_model,
+        llm_model=settings.llm_model,
+    )
 
 
 def get_ingestion_task_context(
