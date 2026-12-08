@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from groundrag.embeddings.base import SparseVector
 from groundrag.schemas.ingestion import DocType
 from groundrag.schemas.retrieval import RetrievalConfig, RetrievalFilters, RetrievedChunk
 
@@ -19,6 +20,7 @@ class ChunkVectorPoint(BaseModel):
     chunk_id: UUID
     document_id: UUID
     vector: list[float]
+    sparse_vector: SparseVector | None = None
     corpus: str
     doc_type: DocType
     title: str
@@ -49,6 +51,7 @@ class VectorStore(Protocol):
         collection_name: str,
         dim: int,
         *,
+        sparse: bool = False,
         recreate: bool = False,
     ) -> None:
         """Create or recreate a vector collection with payload indexes."""
@@ -71,8 +74,22 @@ class VectorStore(Protocol):
         *,
         top_k: int,
         filters: RetrievalFilters,
+        dense_vector_name: str | None = None,
     ) -> list[RetrievedChunk]:
         """Run dense nearest-neighbor search with allow-listed filters."""
+        ...
+
+    async def search_hybrid(
+        self,
+        collection_name: str,
+        dense_vector: list[float],
+        sparse_vector: SparseVector,
+        *,
+        top_k: int,
+        k_prefetch: int,
+        filters: RetrievalFilters,
+    ) -> list[RetrievedChunk]:
+        """Run dense + sparse prefetch with RRF fusion and allow-listed filters."""
         ...
 
 

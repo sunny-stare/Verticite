@@ -63,8 +63,9 @@ class IndexRepository(Protocol):
         *,
         collection_name: str | None = None,
         dense_model: str | None = None,
+        require_sparse: bool = False,
     ) -> IndexCollectionDTO | None:
-        """Return a READY collection matching name or dense_model (latest first)."""
+        """Return a READY collection matching criteria (latest first)."""
         ...
 
 
@@ -199,13 +200,17 @@ class SqlAlchemyIndexRepository:
         *,
         collection_name: str | None = None,
         dense_model: str | None = None,
+        require_sparse: bool = False,
     ) -> IndexCollectionDTO | None:
         """Return a READY collection matching name or dense_model (latest first)."""
         stmt = select(IndexCollection).where(IndexCollection.status == CollectionStatus.READY)
         if collection_name is not None:
             stmt = stmt.where(IndexCollection.name == collection_name)
-        elif dense_model is not None:
-            stmt = stmt.where(IndexCollection.dense_model == dense_model)
+        else:
+            if dense_model is not None:
+                stmt = stmt.where(IndexCollection.dense_model == dense_model)
+            if require_sparse:
+                stmt = stmt.where(IndexCollection.sparse_model.is_not(None))
         stmt = stmt.order_by(IndexCollection.built_at.desc()).limit(1)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return _to_dto(row) if row is not None else None

@@ -345,7 +345,7 @@ class Tool(Protocol):
 - **Hybrid:** Qdrant Query API with `prefetch` (dense + sparse) fused by RRF; `k_prefetch` configurable.
 - **Rerank (optional):** cross-encoder over top-N, return top-k. Measured, not assumed.
 - **Filters:** `corpus`, `doc_type`, `version_label`, `published_at` range, `section_path` prefix.
-- **Collections** are named `chunks__{chunking_hash[:8]}__{dense_slug}` so chunk-size/embedding experiments
+- **Collections** are named `chunks__{chunking_hash[:8]}__{dense_slug}` (or `chunks__{chunking_hash[:8]}__{dense_slug}__{sparse_slug}` with named `"dense"` + `"sparse"` vectors) so chunk-size/embedding experiments
   coexist and are reproducible; `index_collections` records what each contains.
 
 ## 9. Evaluation harness
@@ -410,6 +410,7 @@ in README only after executing them.
 | D-01 | Corpus = PostgreSQL 16 documentation subset (change only before M2) | accepted |
 | ADR-006 | Demo hosting: single VPS + Docker Compose + Caddy; deploy via GitHub Actions + GHCR | accepted |
 | ADR-007 | Public demo: budget cap, rate limit, canned-examples fallback, `DEMO_READ_ONLY` | accepted |
+| ADR-008 | Default retrieval = Hybrid RRF (`BAAI/bge-small-en-v1.5` + `Qdrant/bm25`, `400/50`, `k_prefetch=30`); cross-encoder rerank opt-in | accepted |
 
 ## 15. Delivery architecture (repo, CI/CD, demo)
 

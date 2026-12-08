@@ -12,7 +12,8 @@ from qdrant_client import AsyncQdrantClient
 
 from groundrag.config import Settings
 from groundrag.db.session import create_engine, create_session_factory
-from groundrag.embeddings.base import Embedder, FakeEmbedder
+from groundrag.embeddings.base import Embedder, FakeEmbedder, FakeSparseEmbedder, SparseEmbedder
+from groundrag.embeddings.sparse import FastEmbedSparseEmbedder
 from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder
 from groundrag.logging import configure_logging
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
@@ -36,7 +37,18 @@ def _build_embedder(settings: Settings) -> Embedder:
     return SentenceTransformerEmbedder(settings.embedding_model)
 
 
-async def run_ingest_command(request: IngestRequest, settings: Settings) -> IngestionJobResponse:
+def _build_sparse_embedder(settings: Settings) -> SparseEmbedder | None:
+    if not settings.sparse_embedding_model:
+        return None
+    if settings.embedding_model == "fake" or settings.sparse_embedding_model == "fake":
+        return FakeSparseEmbedder()
+    return FastEmbedSparseEmbedder(settings.sparse_embedding_model)
+
+
+async def run_ingest_command(
+    request: IngestRequest,
+    settings: Settings,
+) -> IngestionJobResponse:
     """Execute ingestion (and vector indexing / `--rebuild`) using application settings."""
     engine = create_engine(settings.database_url)
     session_factory = create_session_factory(engine)
@@ -47,6 +59,7 @@ async def run_ingest_command(request: IngestRequest, settings: Settings) -> Inge
     )
     try:
         embedder = _build_embedder(settings)
+        sparse_embedder = _build_sparse_embedder(settings)
         vector_store = QdrantVectorStore(qdrant_client)
         corpus_dir = Path(settings.corpora_dir) / request.corpus
         async with session_factory() as session:
@@ -62,6 +75,7 @@ async def run_ingest_command(request: IngestRequest, settings: Settings) -> Inge
                 SqlAlchemyIndexRepository(session),
                 embedder,
                 vector_store,
+                sparse_embedder=sparse_embedder,
             )
             await indexer.index_corpus(
                 request.corpus if corpus_dir.is_dir() else None,

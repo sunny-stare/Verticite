@@ -8,13 +8,15 @@ import httpx
 from fastapi import Depends, Request
 
 from groundrag.db.session import check_database_health
-from groundrag.embeddings.base import Embedder
+from groundrag.embeddings.base import Embedder, SparseEmbedder
 from groundrag.errors import DependencyUnavailableError
 from groundrag.logging import get_logger
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
 from groundrag.retrieval.base import VectorStore
 from groundrag.retrieval.dense import DenseRetriever
+from groundrag.retrieval.hybrid import HybridRetriever
+from groundrag.retrieval.rerank import Reranker
 from groundrag.services.indexing_service import IndexingService
 from groundrag.services.ingestion_service import IngestionService
 from groundrag.services.retrieval_service import RetrievalService
@@ -115,35 +117,55 @@ def get_embedder(request: Request) -> Embedder:
     return cast("Embedder", request.app.state.embedder)
 
 
+def get_sparse_embedder(request: Request) -> SparseEmbedder | None:
+    """Return configured optional SparseEmbedder instance from app state."""
+    return cast("SparseEmbedder | None", getattr(request.app.state, "sparse_embedder", None))
+
+
+def get_reranker(request: Request) -> Reranker | None:
+    """Return configured optional Reranker instance from app state."""
+    return cast("Reranker | None", getattr(request.app.state, "reranker", None))
+
+
 def get_vector_store(request: Request) -> VectorStore:
     """Return configured VectorStore instance from app state."""
     return cast("VectorStore", request.app.state.vector_store)
 
 
 def get_retrieval_service(
-    settings: Annotated["Settings", Depends(get_settings)],
+    request: Request,
     session: Annotated["AsyncSession", Depends(get_db_session)],
-    embedder: Annotated[Embedder, Depends(get_embedder)],
-    vector_store: Annotated[VectorStore, Depends(get_vector_store)],
 ) -> RetrievalService:
-    """Construct a RetrievalService wired with Postgres index repo and DenseRetriever."""
+    """Construct a RetrievalService wired with Postgres index repo, dense, and hybrid."""
+    settings = get_settings(request)
+    embedder = get_embedder(request)
+    sparse_embedder = get_sparse_embedder(request)
+    reranker = get_reranker(request)
+    vector_store = get_vector_store(request)
+    dense_ret = DenseRetriever(embedder, vector_store, reranker=reranker)
+    hybrid_ret = (
+        HybridRetriever(embedder, sparse_embedder, vector_store, reranker=reranker)
+        if sparse_embedder is not None
+        else None
+    )
     return RetrievalService(
         SqlAlchemyIndexRepository(session),
-        DenseRetriever(embedder, vector_store),
+        dense_ret,
+        hybrid_retriever=hybrid_ret,
         default_dense_model=settings.embedding_model,
     )
 
 
 def get_indexing_service(
+    request: Request,
     session: Annotated["AsyncSession", Depends(get_db_session)],
-    embedder: Annotated[Embedder, Depends(get_embedder)],
-    vector_store: Annotated[VectorStore, Depends(get_vector_store)],
 ) -> IndexingService:
-    """Construct an IndexingService wired with Postgres, Embedder, and VectorStore."""
+    """Construct an IndexingService wired with Postgres, Embedder, SparseEmbedder, VectorStore."""
     return IndexingService(
         SqlAlchemyIndexRepository(session),
-        embedder,
-        vector_store,
+        get_embedder(request),
+        get_vector_store(request),
+        sparse_embedder=get_sparse_embedder(request),
     )
 
 
@@ -158,6 +180,7 @@ class IngestionTaskContext:
         session_factory: "async_sessionmaker[AsyncSession]",
         corpora_root: Path,
         embedder: Embedder | None = None,
+        sparse_embedder: SparseEmbedder | None = None,
         vector_store: VectorStore | None = None,
     ) -> None:
         self.service = service
@@ -165,6 +188,7 @@ class IngestionTaskContext:
         self.session_factory = session_factory
         self.corpora_root = corpora_root
         self.embedder = embedder
+        self.sparse_embedder = sparse_embedder
         self.vector_store = vector_store
 
 
@@ -181,5 +205,6 @@ def get_ingestion_task_context(
         session_factory=get_session_factory(request),
         corpora_root=Path(settings.corpora_dir),
         embedder=get_embedder(request),
+        sparse_embedder=get_sparse_embedder(request),
         vector_store=get_vector_store(request),
     )

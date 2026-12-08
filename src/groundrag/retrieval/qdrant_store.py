@@ -18,9 +18,12 @@ from groundrag.schemas.retrieval import RetrievalFilters, RetrievalStage, Retrie
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from groundrag.embeddings.base import SparseVector
     from groundrag.retrieval.base import ChunkVectorPoint
 
 _log = get_logger(__name__)
+DENSE_VECTOR_NAME = "dense"
+SPARSE_VECTOR_NAME = "sparse"
 
 _PAYLOAD_INDEXES: tuple[tuple[str, models.PayloadSchemaType], ...] = (
     ("corpus", models.PayloadSchemaType.KEYWORD),
@@ -53,7 +56,12 @@ def _point_payload(pt: ChunkVectorPoint) -> dict[str, object]:
     }
 
 
-def _to_retrieved_chunk(point: models.ScoredPoint, rank: int) -> RetrievedChunk:
+def _to_retrieved_chunk(
+    point: models.ScoredPoint,
+    rank: int,
+    *,
+    stage: RetrievalStage = RetrievalStage.DENSE,
+) -> RetrievedChunk:
     payload = point.payload or {}
     raw_section = payload.get("section_path")
     section_path = tuple(str(item) for item in raw_section) if isinstance(raw_section, list) else ()
@@ -64,7 +72,7 @@ def _to_retrieved_chunk(point: models.ScoredPoint, rank: int) -> RetrievedChunk:
         document_id=UUID(str(payload["document_id"])),
         score=float(point.score),
         rank=rank,
-        stage=RetrievalStage.DENSE,
+        stage=stage,
         text=str(payload["text"]),
         document_title=str(payload["title"]),
         section_path=section_path,
@@ -72,6 +80,18 @@ def _to_retrieved_chunk(point: models.ScoredPoint, rank: int) -> RetrievedChunk:
         page_start=int(raw_page_start) if isinstance(raw_page_start, int) else None,
         page_end=int(raw_page_end) if isinstance(raw_page_end, int) else None,
     )
+
+
+def _point_vector(pt: ChunkVectorPoint) -> models.VectorStruct:
+    if pt.sparse_vector is None:
+        return pt.vector
+    return {
+        DENSE_VECTOR_NAME: pt.vector,
+        SPARSE_VECTOR_NAME: models.SparseVector(
+            indices=list(pt.sparse_vector.indices),
+            values=list(pt.sparse_vector.values),
+        ),
+    }
 
 
 class QdrantVectorStore:
@@ -85,21 +105,37 @@ class QdrantVectorStore:
         collection_name: str,
         dim: int,
         *,
+        sparse: bool = False,
         recreate: bool = False,
     ) -> None:
-        """Create or recreate a Qdrant collection with cosine vectors and payload indexes."""
+        """Create or recreate a Qdrant collection with dense (+ optional sparse) vectors."""
         try:
             exists = await self._client.collection_exists(collection_name)
             if exists and recreate:
                 await self._client.delete_collection(collection_name)
                 exists = False
             if not exists:
+                dense_params = models.VectorParams(
+                    size=dim,
+                    distance=models.Distance.COSINE,
+                )
+                vectors_cfg: models.VectorParams | dict[str, models.VectorParams] = (
+                    {DENSE_VECTOR_NAME: dense_params} if sparse else dense_params
+                )
+                sparse_cfg = (
+                    {
+                        SPARSE_VECTOR_NAME: models.SparseVectorParams(
+                            index=models.SparseIndexParams(on_disk=False),
+                            modifier=models.Modifier.IDF,
+                        )
+                    }
+                    if sparse
+                    else None
+                )
                 await self._client.create_collection(
                     collection_name=collection_name,
-                    vectors_config=models.VectorParams(
-                        size=dim,
-                        distance=models.Distance.COSINE,
-                    ),
+                    vectors_config=vectors_cfg,
+                    sparse_vectors_config=sparse_cfg,
                 )
                 for field_name, field_schema in _PAYLOAD_INDEXES:
                     await self._client.create_payload_index(
@@ -127,7 +163,7 @@ class QdrantVectorStore:
                 structs = [
                     models.PointStruct(
                         id=str(pt.chunk_id),
-                        vector=pt.vector,
+                        vector=_point_vector(pt),
                         payload=_point_payload(pt),
                     )
                     for pt in batch
@@ -149,15 +185,81 @@ class QdrantVectorStore:
         *,
         top_k: int,
         filters: RetrievalFilters,
+        dense_vector_name: str | None = None,
     ) -> list[RetrievedChunk]:
         """Run dense similarity query with optional payload filters."""
         qdrant_filter = build_qdrant_filter(filters)
+        response = await self._execute_query(
+            collection_name=collection_name,
+            query=query_vector,
+            using=dense_vector_name,
+            query_filter=qdrant_filter,
+            limit=top_k,
+        )
+        return [
+            _to_retrieved_chunk(pt, rank=idx, stage=RetrievalStage.DENSE)
+            for idx, pt in enumerate(response.points, start=1)
+        ]
+
+    async def search_hybrid(
+        self,
+        collection_name: str,
+        dense_vector: list[float],
+        sparse_vector: SparseVector,
+        *,
+        top_k: int,
+        k_prefetch: int,
+        filters: RetrievalFilters,
+    ) -> list[RetrievedChunk]:
+        """Run dense + sparse prefetch fused by Reciprocal Rank Fusion (RRF)."""
+        qdrant_filter = build_qdrant_filter(filters)
+        prefetch = [
+            models.Prefetch(
+                query=dense_vector,
+                using=DENSE_VECTOR_NAME,
+                filter=qdrant_filter,
+                limit=k_prefetch,
+            ),
+            models.Prefetch(
+                query=models.SparseVector(
+                    indices=list(sparse_vector.indices),
+                    values=list(sparse_vector.values),
+                ),
+                using=SPARSE_VECTOR_NAME,
+                filter=qdrant_filter,
+                limit=k_prefetch,
+            ),
+        ]
+        response = await self._execute_query(
+            collection_name=collection_name,
+            prefetch=prefetch,
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
+            query_filter=qdrant_filter,
+            limit=top_k,
+        )
+        return [
+            _to_retrieved_chunk(pt, rank=idx, stage=RetrievalStage.FUSED)
+            for idx, pt in enumerate(response.points, start=1)
+        ]
+
+    async def _execute_query(
+        self,
+        *,
+        collection_name: str,
+        query: list[float] | models.FusionQuery,
+        limit: int,
+        query_filter: models.Filter | None = None,
+        using: str | None = None,
+        prefetch: list[models.Prefetch] | None = None,
+    ) -> models.QueryResponse:
         try:
-            response = await self._client.query_points(
+            return await self._client.query_points(
                 collection_name=collection_name,
-                query=query_vector,
-                query_filter=qdrant_filter,
-                limit=top_k,
+                prefetch=prefetch,
+                query=query,
+                using=using,
+                query_filter=query_filter,
+                limit=limit,
                 with_payload=True,
             )
         except UnexpectedResponse as exc:
@@ -168,7 +270,3 @@ class QdrantVectorStore:
         except (httpx.HTTPError, OSError, TimeoutError) as exc:
             _log.warning("qdrant_search_failed", error_type=type(exc).__name__)
             raise DependencyUnavailableError("qdrant") from exc
-
-        return [
-            _to_retrieved_chunk(pt, rank=idx) for idx, pt in enumerate(response.points, start=1)
-        ]

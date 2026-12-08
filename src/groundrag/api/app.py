@@ -17,10 +17,12 @@ from groundrag.api.errors import register_exception_handlers
 from groundrag.api.v1 import v1_router
 from groundrag.config import Settings
 from groundrag.db.session import create_engine, create_session_factory
-from groundrag.embeddings.base import Embedder, FakeEmbedder
+from groundrag.embeddings.base import Embedder, FakeEmbedder, FakeSparseEmbedder, SparseEmbedder
+from groundrag.embeddings.sparse import FastEmbedSparseEmbedder
 from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder
 from groundrag.logging import bind_log_context, clear_log_context, configure_logging, get_logger
 from groundrag.retrieval.qdrant_store import QdrantVectorStore
+from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -57,6 +59,21 @@ def _build_lifespan(
             if settings.embedding_model == "fake"
             else SentenceTransformerEmbedder(settings.embedding_model)
         )
+        sparse_embedder: SparseEmbedder | None
+        if not settings.sparse_embedding_model:
+            sparse_embedder = None
+        elif settings.embedding_model == "fake" or settings.sparse_embedding_model == "fake":
+            sparse_embedder = FakeSparseEmbedder()
+        else:
+            sparse_embedder = FastEmbedSparseEmbedder(settings.sparse_embedding_model)
+
+        reranker: Reranker | None = None
+        if settings.reranker_enabled:
+            reranker = (
+                FakeReranker()
+                if settings.embedding_model == "fake" or settings.reranker_model == "fake"
+                else CrossEncoderReranker(settings.reranker_model)
+            )
 
         app.state.settings = settings
         app.state.engine = engine
@@ -64,6 +81,8 @@ def _build_lifespan(
         app.state.qdrant_http = qdrant_http
         app.state.qdrant_client = qdrant_client
         app.state.embedder = embedder
+        app.state.sparse_embedder = sparse_embedder
+        app.state.reranker = reranker
         app.state.vector_store = QdrantVectorStore(qdrant_client)
         app.state.postgres_probe = PostgresReadinessProbe(
             engine,

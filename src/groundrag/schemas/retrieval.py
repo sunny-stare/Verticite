@@ -19,15 +19,19 @@ class CollectionStatus(StrEnum):
 
 
 class RetrievalMode(StrEnum):
-    """Supported retrieval execution modes (M3: dense)."""
+    """Supported retrieval execution modes."""
 
     DENSE = "dense"
+    HYBRID = "hybrid"
 
 
 class RetrievalStage(StrEnum):
     """Stage producing a retrieved candidate."""
 
     DENSE = "dense"
+    SPARSE = "sparse"
+    FUSED = "fused"
+    RERANKED = "reranked"
 
 
 class DateRangeFilter(BaseModel):
@@ -65,8 +69,10 @@ class RetrievalConfig(BaseModel):
 
     collection_name: str
     top_k: int = Field(default=10, ge=1, le=50)
+    k_prefetch: int = Field(default=30, ge=1, le=200)
     mode: RetrievalMode = RetrievalMode.DENSE
     rerank: bool = False
+    dense_vector_name: str | None = None
     filters: RetrievalFilters = Field(default_factory=RetrievalFilters)
 
 
@@ -95,6 +101,7 @@ class RetrieveRequest(BaseModel):
 
     query: str = Field(min_length=1, max_length=2000)
     top_k: int = Field(default=10, ge=1, le=50)
+    k_prefetch: int = Field(default=30, ge=1, le=200)
     mode: RetrievalMode = RetrievalMode.DENSE
     rerank: bool = False
     filters: RetrievalFilters = Field(default_factory=RetrievalFilters)

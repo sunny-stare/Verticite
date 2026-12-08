@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     judge_model: str = ""
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    sparse_embedding_model: str = "Qdrant/bm25"
+    reranker_enabled: bool = False
+    reranker_model: str = "BAAI/bge-reranker-base"
     corpora_dir: str = "corpora"
     tracing_backend: TracingBackend = TracingBackend.DB
     query_daily_budget_usd: float = Field(default=2.0, ge=0.0)

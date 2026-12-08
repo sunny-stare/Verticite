@@ -84,13 +84,14 @@ class EvalRunner:
         started_at = self._clock()
         git_sha = self._git_sha_provider()
         dataset_id, qid_map = await self._repo.upsert_dataset(dataset)
+        run_config: dict[str, object] = {
+            **config.model_dump(mode="json"),
+            "dataset_content_hash": dataset.content_hash,
+        }
         run_id = await self._repo.create_eval_run(
             dataset_id=dataset_id,
             experiment_name=config.experiment_name,
-            config={
-                **config.model_dump(mode="json"),
-                "dataset_content_hash": dataset.content_hash,
-            },
+            config=run_config,
             git_sha=git_sha,
             started_at=started_at,
         )
@@ -104,6 +105,7 @@ class EvalRunner:
                 RetrieveRequest(
                     query=question.question,
                     top_k=effective_top_k,
+                    k_prefetch=config.k_prefetch,
                     mode=config.retrieval_mode,
                     rerank=config.rerank,
                     filters=RetrievalFilters(corpus=[config.corpus]),
@@ -163,6 +165,7 @@ class EvalRunner:
             dataset_version=dataset.version,
             git_sha=git_sha,
             status=EvalRunStatus.COMPLETED,
+            config=run_config,
             metrics=metrics,
             results=results,
             started_at=started_at,

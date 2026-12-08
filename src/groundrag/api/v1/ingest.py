@@ -11,7 +11,7 @@ from groundrag.api.deps import (
     get_ingestion_service,
     get_ingestion_task_context,
 )
-from groundrag.embeddings.base import Embedder
+from groundrag.embeddings.base import Embedder, SparseEmbedder
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
 from groundrag.retrieval.base import VectorStore
@@ -40,6 +40,7 @@ async def _run_background_ingestion(
     manifest: CorpusManifest,
     request: IngestRequest,
     embedder: Embedder | None = None,
+    sparse_embedder: SparseEmbedder | None = None,
     vector_store: VectorStore | None = None,
 ) -> None:
     async with session_factory() as bg_session:
@@ -58,6 +59,7 @@ async def _run_background_ingestion(
                     SqlAlchemyIndexRepository(bg_session),
                     embedder,
                     vector_store,
+                    sparse_embedder=sparse_embedder,
                 )
                 await indexer.index_corpus(
                     request.corpus,
@@ -88,6 +90,7 @@ async def start_ingestion(
         manifest=manifest,
         request=body,
         embedder=ctx.embedder,
+        sparse_embedder=ctx.sparse_embedder,
         vector_store=ctx.vector_store,
     )
     return IngestAcceptedResponse(job_id=job_id)

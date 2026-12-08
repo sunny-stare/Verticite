@@ -18,7 +18,14 @@ if str(ROOT_DIR) not in sys.path:
 
 from groundrag.config import Settings  # noqa: E402
 from groundrag.db.session import create_engine, create_session_factory  # noqa: E402
-from groundrag.embeddings.base import Embedder, FakeEmbedder  # noqa: E402
+from groundrag.embeddings.base import (  # noqa: E402
+    Embedder,
+    FakeEmbedder,
+    FakeSparseEmbedder,
+    SparseEmbedder,
+    collection_name_for,
+)
+from groundrag.embeddings.sparse import FastEmbedSparseEmbedder  # noqa: E402
 from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder  # noqa: E402
 from groundrag.evaluation.dataset import load_eval_dataset, load_experiment_config  # noqa: E402
 from groundrag.evaluation.runner import EvalRunner  # noqa: E402
@@ -28,7 +35,9 @@ from groundrag.repositories.eval_repo import SqlAlchemyEvalRepository  # noqa: E
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository  # noqa: E402
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository  # noqa: E402
 from groundrag.retrieval.dense import DenseRetriever  # noqa: E402
+from groundrag.retrieval.hybrid import HybridRetriever  # noqa: E402
 from groundrag.retrieval.qdrant_store import QdrantVectorStore  # noqa: E402
+from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker  # noqa: E402
 from groundrag.schemas.ingestion import IngestRequest  # noqa: E402
 from groundrag.services.indexing_service import IndexingService  # noqa: E402
 from groundrag.services.ingestion_service import IngestionService  # noqa: E402
@@ -44,6 +53,22 @@ if TYPE_CHECKING:
 app = typer.Typer(add_completion=False)
 
 
+def _build_sparse(cfg: EvalExperimentConfig, *, use_fakes: bool) -> SparseEmbedder | None:
+    if cfg.sparse_model is None:
+        return None
+    if use_fakes or cfg.sparse_model == "fake":
+        return FakeSparseEmbedder()
+    return FastEmbedSparseEmbedder(cfg.sparse_model)
+
+
+def _build_reranker(cfg: EvalExperimentConfig, *, use_fakes: bool) -> Reranker | None:
+    if not cfg.rerank:
+        return None
+    if use_fakes or cfg.reranker_model == "fake":
+        return FakeReranker()
+    return CrossEncoderReranker(cfg.reranker_model or "BAAI/bge-reranker-base")
+
+
 async def _run_with_fakes(
     cfg: EvalExperimentConfig,
     dataset: LoadedEvalDataset,
@@ -53,15 +78,29 @@ async def _run_with_fakes(
     idx_repo = fakes_mod.InMemoryIndexRepository(ing_repo)
     eval_repo = fakes_mod.InMemoryEvalRepository(ing_repo)
     embedder = FakeEmbedder(dim=64)
+    sparse_embedder = _build_sparse(cfg, use_fakes=True)
+    reranker = _build_reranker(cfg, use_fakes=True)
     store = fakes_mod.InMemoryVectorStore()
 
     await IngestionService(ing_repo, corpora_root=Path(cfg.corpora_dir)).ingest_corpus(
         IngestRequest(corpus=cfg.corpus, chunking=cfg.chunking)
     )
-    col = await IndexingService(idx_repo, embedder, store).index_corpus(cfg.corpus, cfg.chunking)
+    col = await IndexingService(
+        idx_repo,
+        embedder,
+        store,
+        sparse_embedder=sparse_embedder,
+    ).index_corpus(cfg.corpus, cfg.chunking)
+    dense_ret = DenseRetriever(embedder, store, reranker=reranker)
+    hybrid_ret = (
+        HybridRetriever(embedder, sparse_embedder, store, reranker=reranker)
+        if sparse_embedder is not None
+        else None
+    )
     retrieval_svc = RetrievalService(
         idx_repo,
-        DenseRetriever(embedder, store),
+        dense_ret,
+        hybrid_retriever=hybrid_ret,
         default_dense_model=embedder.name,
     )
     runner = EvalRunner(
@@ -84,11 +123,12 @@ async def _run_with_real_infra(
         timeout=int(max(1.0, settings.health_check_timeout_s)),
         check_compatibility=False,
     )
+    use_fakes = cfg.dense_model == "fake"
     embedder: Embedder = (
-        FakeEmbedder()
-        if cfg.dense_model == "fake"
-        else SentenceTransformerEmbedder(cfg.dense_model)
+        FakeEmbedder() if use_fakes else SentenceTransformerEmbedder(cfg.dense_model)
     )
+    sparse_embedder = _build_sparse(cfg, use_fakes=use_fakes)
+    reranker = _build_reranker(cfg, use_fakes=use_fakes)
     vector_store = QdrantVectorStore(qdrant_client)
     try:
         async with session_factory() as session:
@@ -100,16 +140,32 @@ async def _run_with_real_infra(
                 IngestRequest(corpus=cfg.corpus, chunking=cfg.chunking)
             )
             cfg_hash = compute_chunking_config_hash(cfg.chunking)
-            cfg_id = await idx_repo.get_chunking_config_id(cfg_hash)
-            col = await idx_repo.get_ready_collection(dense_model=embedder.name)
-            if col is None or cfg_id is None or col.chunking_config_id != cfg_id:
-                col = await IndexingService(idx_repo, embedder, vector_store).index_corpus(
+            expected_col_name = collection_name_for(
+                cfg_hash,
+                embedder.name,
+                sparse_embedder.name if sparse_embedder is not None else None,
+            )
+            col = await idx_repo.get_ready_collection(collection_name=expected_col_name)
+            if col is None:
+                col = await IndexingService(
+                    idx_repo,
+                    embedder,
+                    vector_store,
+                    sparse_embedder=sparse_embedder,
+                ).index_corpus(
                     cfg.corpus,
                     cfg.chunking,
                 )
+            dense_ret = DenseRetriever(embedder, vector_store, reranker=reranker)
+            hybrid_ret = (
+                HybridRetriever(embedder, sparse_embedder, vector_store, reranker=reranker)
+                if sparse_embedder is not None
+                else None
+            )
             retrieval_svc = RetrievalService(
                 idx_repo,
-                DenseRetriever(embedder, vector_store),
+                dense_ret,
+                hybrid_retriever=hybrid_ret,
                 default_dense_model=embedder.name,
             )
             summary = await EvalRunner(eval_repo, retrieval_svc).run_retrieval_eval(

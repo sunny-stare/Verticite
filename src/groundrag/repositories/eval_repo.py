@@ -15,6 +15,7 @@ from groundrag.schemas.eval import (
     EvalRunStatus,
     EvalRunSummary,
     LoadedEvalDataset,
+    StoredEvalRunRow,
 )
 
 if TYPE_CHECKING:
@@ -68,6 +69,15 @@ class EvalRepository(Protocol):
         finished_at: datetime,
     ) -> None:
         """Update EvalRun with aggregate metrics and terminal status."""
+        ...
+
+    async def list_completed_runs(
+        self,
+        *,
+        dataset_name: str | None = None,
+        dataset_version: str | None = None,
+    ) -> list[StoredEvalRunRow]:
+        """Return completed eval runs paired with dataset metadata."""
         ...
 
 
@@ -204,6 +214,39 @@ class SqlAlchemyEvalRepository:
         await self._session.execute(stmt)
         await self._session.flush()
 
+    async def list_completed_runs(
+        self,
+        *,
+        dataset_name: str | None = None,
+        dataset_version: str | None = None,
+    ) -> list[StoredEvalRunRow]:
+        """Return completed eval runs ordered chronologically (oldest first)."""
+        stmt = (
+            select(EvalRun, EvalDataset.name, EvalDataset.version)
+            .join(EvalDataset, EvalRun.dataset_id == EvalDataset.id)
+            .where(EvalRun.status == EvalRunStatus.COMPLETED)
+            .order_by(EvalRun.started_at.asc())
+        )
+        if dataset_name is not None:
+            stmt = stmt.where(EvalDataset.name == dataset_name)
+        if dataset_version is not None:
+            stmt = stmt.where(EvalDataset.version == dataset_version)
+        rows = (await self._session.execute(stmt)).all()
+        return [
+            StoredEvalRunRow(
+                run_id=run.id,
+                experiment_name=run.experiment_name,
+                dataset_name=ds_name,
+                dataset_version=ds_ver,
+                git_sha=run.git_sha,
+                config=dict(run.config),
+                metrics=EvalAggregateMetrics.model_validate(run.metrics),
+                started_at=run.started_at,
+                finished_at=run.finished_at,
+            )
+            for run, ds_name, ds_ver in rows
+        ]
+
 
 def build_summary(
     *,
@@ -214,6 +257,7 @@ def build_summary(
     dataset_version: str,
     git_sha: str,
     status: EvalRunStatus,
+    config: dict[str, object] | None = None,
     metrics: EvalAggregateMetrics,
     results: Sequence[EvalResultRecord],
     started_at: datetime,
@@ -228,6 +272,7 @@ def build_summary(
         dataset_version=dataset_version,
         git_sha=git_sha,
         status=status,
+        config=config or {},
         metrics=metrics,
         results=tuple(results),
         started_at=started_at,

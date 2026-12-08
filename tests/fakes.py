@@ -5,15 +5,17 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
 from groundrag.ingestion.dedupe import DedupeCandidate
+from groundrag.retrieval.hybrid import reciprocal_rank_fusion
 from groundrag.schemas.eval import (
     EvalAggregateMetrics,
     EvalResultRecord,
     EvalRunStatus,
     LoadedEvalDataset,
+    StoredEvalRunRow,
 )
 from groundrag.schemas.ingestion import (
     ChunkDraft,
@@ -43,6 +45,7 @@ from groundrag.schemas.retrieval import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from groundrag.embeddings.base import SparseVector
     from groundrag.retrieval.base import ChunkVectorPoint
 
 
@@ -457,12 +460,15 @@ class InMemoryIndexRepository:
         *,
         collection_name: str | None = None,
         dense_model: str | None = None,
+        require_sparse: bool = False,
     ) -> IndexCollectionDTO | None:
         ready = [c for c in self.collections.values() if c.status == CollectionStatus.READY]
         if collection_name is not None:
             return next((c for c in ready if c.name == collection_name), None)
         if dense_model is not None:
             ready = [c for c in ready if c.dense_model == dense_model]
+        if require_sparse:
+            ready = [c for c in ready if c.sparse_model is not None]
         if not ready:
             return None
         ready.sort(key=lambda c: c.built_at, reverse=True)
@@ -499,8 +505,15 @@ def _matches_filters(pt: ChunkVectorPoint, filters: RetrievalFilters) -> bool:
     return all(checks)
 
 
+def _sparse_dot(a: SparseVector, b: SparseVector | None) -> float:
+    if b is None or not a.indices or not b.indices:
+        return 0.0
+    b_map = dict(zip(b.indices, b.values, strict=True))
+    return sum(val * b_map.get(idx, 0.0) for idx, val in zip(a.indices, a.values, strict=True))
+
+
 class InMemoryVectorStore:
-    """In-memory VectorStore fake supporting cosine search, filters, and rebuild."""
+    """In-memory VectorStore fake supporting dense, hybrid RRF search, filters, and rebuild."""
 
     def __init__(self) -> None:
         self.collections: dict[str, dict[UUID, ChunkVectorPoint]] = {}
@@ -510,9 +523,10 @@ class InMemoryVectorStore:
         collection_name: str,
         dim: int,
         *,
+        sparse: bool = False,
         recreate: bool = False,
     ) -> None:
-        del dim
+        del dim, sparse
         if recreate or collection_name not in self.collections:
             self.collections[collection_name] = {}
 
@@ -536,7 +550,9 @@ class InMemoryVectorStore:
         *,
         top_k: int,
         filters: RetrievalFilters,
+        dense_vector_name: str | None = None,
     ) -> list[RetrievedChunk]:
+        del dense_vector_name
         col = self.collections.get(collection_name, {})
         scored = [
             (_cosine(query_vector, pt.vector), pt)
@@ -560,6 +576,48 @@ class InMemoryVectorStore:
             )
             for idx, (score, pt) in enumerate(scored[:top_k], start=1)
         ]
+
+    async def search_hybrid(
+        self,
+        collection_name: str,
+        dense_vector: list[float],
+        sparse_vector: SparseVector,
+        *,
+        top_k: int,
+        k_prefetch: int,
+        filters: RetrievalFilters,
+    ) -> list[RetrievedChunk]:
+        dense_hits = await self.search_dense(
+            collection_name,
+            dense_vector,
+            top_k=k_prefetch,
+            filters=filters,
+        )
+        col = self.collections.get(collection_name, {})
+        sparse_scored = [
+            (_sparse_dot(sparse_vector, pt.sparse_vector), pt)
+            for pt in col.values()
+            if _matches_filters(pt, filters)
+        ]
+        sparse_scored.sort(key=lambda pair: pair[0], reverse=True)
+        sparse_hits = [
+            RetrievedChunk(
+                chunk_id=pt.chunk_id,
+                document_id=pt.document_id,
+                score=score,
+                rank=idx,
+                stage=RetrievalStage.SPARSE,
+                text=pt.text,
+                document_title=pt.title,
+                section_path=pt.section_path,
+                source_uri=pt.source_uri,
+                page_start=pt.page_start,
+                page_end=pt.page_end,
+            )
+            for idx, (score, pt) in enumerate(sparse_scored[:k_prefetch], start=1)
+            if score > 0.0
+        ]
+        return reciprocal_rank_fusion([dense_hits, sparse_hits], top_k=top_k)
 
 
 class InMemoryEvalRepository:
@@ -632,3 +690,40 @@ class InMemoryEvalRepository:
         self.runs[eval_run_id]["status"] = status
         self.runs[eval_run_id]["metrics"] = metrics
         self.runs[eval_run_id]["finished_at"] = finished_at
+
+    async def list_completed_runs(
+        self,
+        *,
+        dataset_name: str | None = None,
+        dataset_version: str | None = None,
+    ) -> list[StoredEvalRunRow]:
+        out: list[StoredEvalRunRow] = []
+        ds_lookup = {ds_id: (name, ver) for (name, ver), (ds_id, _) in self.datasets.items()}
+        for run_id, data in self.runs.items():
+            if data.get("status") != EvalRunStatus.COMPLETED:
+                continue
+            ds_id = data["dataset_id"]
+            if not isinstance(ds_id, UUID) or ds_id not in ds_lookup:
+                continue
+            ds_name, ds_ver = ds_lookup[ds_id]
+            if dataset_name is not None and ds_name != dataset_name:
+                continue
+            if dataset_version is not None and ds_ver != dataset_version:
+                continue
+            metrics = data["metrics"]
+            if not isinstance(metrics, EvalAggregateMetrics):
+                continue
+            out.append(
+                StoredEvalRunRow(
+                    run_id=run_id,
+                    experiment_name=str(data["experiment_name"]),
+                    dataset_name=ds_name,
+                    dataset_version=ds_ver,
+                    git_sha=str(data["git_sha"]),
+                    config=dict(data["config"]) if isinstance(data["config"], dict) else {},
+                    metrics=metrics,
+                    started_at=cast("datetime", data["started_at"]),
+                    finished_at=cast("datetime | None", data.get("finished_at")),
+                )
+            )
+        return out

@@ -86,9 +86,12 @@ class EvalExperimentConfig(BaseModel):
     corpora_dir: str = "corpora"
     chunking: ChunkingConfigDTO = Field(default_factory=ChunkingConfigDTO)
     dense_model: str = "BAAI/bge-small-en-v1.5"
+    sparse_model: str | None = None
+    reranker_model: str | None = None
     retrieval_mode: RetrievalMode = RetrievalMode.DENSE
     rerank: bool = False
     top_k: int = Field(default=10, ge=1, le=50)
+    k_prefetch: int = Field(default=30, ge=1, le=200)
     k_values: tuple[int, ...] = (1, 3, 5, 10)
     overlap_threshold: float = Field(default=0.5, gt=0.0, le=1.0)
     bootstrap_resamples: int = Field(default=500, ge=50, le=5000)
@@ -153,7 +156,24 @@ class EvalRunSummary(BaseModel):
     dataset_version: str
     git_sha: str
     status: EvalRunStatus
+    config: dict[str, object] = Field(default_factory=dict)
     metrics: EvalAggregateMetrics
     results: tuple[EvalResultRecord, ...]
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
+class StoredEvalRunRow(BaseModel):
+    """Completed evaluation run projection read back from `eval_runs` for reporting."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: UUID
+    experiment_name: str
+    dataset_name: str
+    dataset_version: str
+    git_sha: str
+    config: dict[str, object]
+    metrics: EvalAggregateMetrics
     started_at: datetime
     finished_at: datetime | None = None
