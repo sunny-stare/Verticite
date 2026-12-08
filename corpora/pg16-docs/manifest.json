@@ -1,0 +1,224 @@
+[
+  {
+    "filename": "indexes.html",
+    "url": "https://www.postgresql.org/docs/16/indexes.html",
+    "bytes": 16234,
+    "sha256": "314fd2dcc92eeaded58fd8c99399ccf323fa7c3938534daa2d7170d97a8c9dfc"
+  },
+  {
+    "filename": "indexes-intro.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-intro.html",
+    "bytes": 18569,
+    "sha256": "26b7679a4ba16d3ed3e2f5c880dcdb92060575155c186bc26e65f352d122f78b"
+  },
+  {
+    "filename": "indexes-types.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-types.html",
+    "bytes": 26308,
+    "sha256": "81a10bb18253fb191f8f841ac3e97005194b9b4fda413a1e4bdf802450c966c4"
+  },
+  {
+    "filename": "indexes-multicolumn.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-multicolumn.html",
+    "bytes": 18968,
+    "sha256": "adbe23618da2ad6469a742f4a50e3103c609d13745e146404d44e942d5fb2671"
+  },
+  {
+    "filename": "indexes-ordering.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-ordering.html",
+    "bytes": 17219,
+    "sha256": "2c9eb5ca392b91272b44ede14cb959c32a0877b10b45ed9cb61c7df0c3dfdba2"
+  },
+  {
+    "filename": "indexes-bitmap-scans.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-bitmap-scans.html",
+    "bytes": 17977,
+    "sha256": "b29ebcf79df73fc3a735dd3bf7fbdea02b27fcf5048ac25ae37bffc07ff8ec85"
+  },
+  {
+    "filename": "indexes-unique.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-unique.html",
+    "bytes": 15567,
+    "sha256": "3a1aa23515c39120213a161e16ad2fbc031a3bfad27200b56fd704a4d60cca7f"
+  },
+  {
+    "filename": "indexes-expressional.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-expressional.html",
+    "bytes": 16463,
+    "sha256": "2d56b9cc802ee7e1235dce290fa43ab666d344af390f06b5e47a04a7c60b6394"
+  },
+  {
+    "filename": "indexes-partial.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-partial.html",
+    "bytes": 26427,
+    "sha256": "9b54926c4263a46c39006458502ea8086b6860670f0d1a8468eeeb7fbda88b02"
+  },
+  {
+    "filename": "indexes-index-only-scans.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-index-only-scans.html",
+    "bytes": 24550,
+    "sha256": "32d94198bf1329df33f7823f7ec7157f38413aa929624c8c413d6312ae3481ce"
+  },
+  {
+    "filename": "indexes-opclass.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-opclass.html",
+    "bytes": 20903,
+    "sha256": "c7f5eb3b3aab220c0804f93d7e2c9785ef180e843845f4bf019fcc8ca80d3944"
+  },
+  {
+    "filename": "indexes-collations.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-collations.html",
+    "bytes": 13886,
+    "sha256": "52cd3cec6cabd71943d18269670a0f23ef6d16c333db512d35e22f38b6bb0925"
+  },
+  {
+    "filename": "indexes-examine.html",
+    "url": "https://www.postgresql.org/docs/16/indexes-examine.html",
+    "bytes": 19614,
+    "sha256": "23dd3fd98d260dfb67fe045b0d5e5aac58c090a417366a3edf7b2e4965b2464c"
+  },
+  {
+    "filename": "performance-tips.html",
+    "url": "https://www.postgresql.org/docs/16/performance-tips.html",
+    "bytes": 17669,
+    "sha256": "db79919b110d540e287bafbc8cc4e2b53947995f6bb1e64b36f706ea9f33328b"
+  },
+  {
+    "filename": "using-explain.html",
+    "url": "https://www.postgresql.org/docs/16/using-explain.html",
+    "bytes": 58632,
+    "sha256": "259b44c8c35ddb51cd95f2297cc1e6c13b85c8bc9d202bcb16b3a073fc47bbad"
+  },
+  {
+    "filename": "planner-stats.html",
+    "url": "https://www.postgresql.org/docs/16/planner-stats.html",
+    "bytes": 35680,
+    "sha256": "daeda51882b8d0a274bd3ccb716acaec3d9e3558841d5a2e3814ea18189ad45c"
+  },
+  {
+    "filename": "explicit-joins.html",
+    "url": "https://www.postgresql.org/docs/16/explicit-joins.html",
+    "bytes": 23766,
+    "sha256": "8d4c8f7496132ec140fd0620791261e771417bd49bc17a3bd3797bc6cc79ef2b"
+  },
+  {
+    "filename": "planner-stats-details.html",
+    "url": "https://www.postgresql.org/docs/16/planner-stats-details.html",
+    "bytes": 15793,
+    "sha256": "760632f188581cbd1e7fb7e6a5d4d61a238f88bc24351f9c9fd94f951de9ad45"
+  },
+  {
+    "filename": "mvcc.html",
+    "url": "https://www.postgresql.org/docs/16/mvcc.html",
+    "bytes": 17024,
+    "sha256": "2a180b3c7c89c00306f40580379e194d13d09cf50cb670c2cbed5385fe73fb9e"
+  },
+  {
+    "filename": "mvcc-intro.html",
+    "url": "https://www.postgresql.org/docs/16/mvcc-intro.html",
+    "bytes": 15250,
+    "sha256": "e5dfe8e35fda130593545e6a35d5a119d906d82b8db6308edf61da9054f25466"
+  },
+  {
+    "filename": "transaction-iso.html",
+    "url": "https://www.postgresql.org/docs/16/transaction-iso.html",
+    "bytes": 47335,
+    "sha256": "8d8e6cada842ce90ad908fe06a21367115caa308ef399daf9c002952f2f7b866"
+  },
+  {
+    "filename": "explicit-locking.html",
+    "url": "https://www.postgresql.org/docs/16/explicit-locking.html",
+    "bytes": 46790,
+    "sha256": "b31ec6dc76bf2e06e127c257e397da66fe02b2c3cb8a9e01ea12fd8c957d51a5"
+  },
+  {
+    "filename": "applevel-consistency.html",
+    "url": "https://www.postgresql.org/docs/16/applevel-consistency.html",
+    "bytes": 23923,
+    "sha256": "522de0dcfbda0cee3f93b68ae52b69ffc615a839029729ca1deab1f2ff5345ed"
+  },
+  {
+    "filename": "locking-indexes.html",
+    "url": "https://www.postgresql.org/docs/16/locking-indexes.html",
+    "bytes": 16234,
+    "sha256": "5078a74eaece85b522eaec7418b9bda79f047646e0c4df12ee6cf9ace0529c84"
+  },
+  {
+    "filename": "mvcc-caveats.html",
+    "url": "https://www.postgresql.org/docs/16/mvcc-caveats.html",
+    "bytes": 14572,
+    "sha256": "4ea3b7e30147fdc279a8b12c3a03366b808b59fc0631fff887625f68f86c442c"
+  },
+  {
+    "filename": "routine-vacuuming.html",
+    "url": "https://www.postgresql.org/docs/16/routine-vacuuming.html",
+    "bytes": 66238,
+    "sha256": "79f209661232edd368750f86c75e177df22f12abad21fc542b9ecf786bffa923"
+  },
+  {
+    "filename": "routine-reindex.html",
+    "url": "https://www.postgresql.org/docs/16/routine-reindex.html",
+    "bytes": 15755,
+    "sha256": "cdc66ab584d44dd292dd336ba6555f6b0c9624806aa9ae5a5d43654cc380ba5e"
+  },
+  {
+    "filename": "high-availability.html",
+    "url": "https://www.postgresql.org/docs/16/high-availability.html",
+    "bytes": 20382,
+    "sha256": "52fd30c6da0c53faf36d30b0742a81b4016e6215311cfaf4af3102b5111e954b"
+  },
+  {
+    "filename": "warm-standby.html",
+    "url": "https://www.postgresql.org/docs/16/warm-standby.html",
+    "bytes": 62571,
+    "sha256": "2f46242c68de60e13b977719a8036150720e81bef43a08a58f60496efbeb63ee"
+  },
+  {
+    "filename": "warm-standby-failover.html",
+    "url": "https://www.postgresql.org/docs/16/warm-standby-failover.html",
+    "bytes": 15961,
+    "sha256": "7aa032d67bc01531f3ed4eb1937e1a9c47172b6f53e22d74302ba3da35cb843b"
+  },
+  {
+    "filename": "hot-standby.html",
+    "url": "https://www.postgresql.org/docs/16/hot-standby.html",
+    "bytes": 51515,
+    "sha256": "41a1ffce2cddace875a73164762876e65955d79620f5134fb6b39704c8270e19"
+  },
+  {
+    "filename": "logical-replication.html",
+    "url": "https://www.postgresql.org/docs/16/logical-replication.html",
+    "bytes": 18551,
+    "sha256": "c9399222a96c9ef674859b8337ef43416b0ded773947af64a5a5c3cbe3efa619"
+  },
+  {
+    "filename": "logical-replication-publication.html",
+    "url": "https://www.postgresql.org/docs/16/logical-replication-publication.html",
+    "bytes": 15788,
+    "sha256": "ba31c1e42979391d166a0098e3ccdab1d0eca3b9fa7e672e83f1c93cb39c8e2c"
+  },
+  {
+    "filename": "logical-replication-subscription.html",
+    "url": "https://www.postgresql.org/docs/16/logical-replication-subscription.html",
+    "bytes": 30763,
+    "sha256": "a74efdaad4913610c9bc5521eb0928227e39ad9ee7b5838d6e3e0a85611fea4b"
+  },
+  {
+    "filename": "logical-replication-conflicts.html",
+    "url": "https://www.postgresql.org/docs/16/logical-replication-conflicts.html",
+    "bytes": 16024,
+    "sha256": "27cefa123718b6b6608a5fc993879e78aab054b72eebe0b71689d301c608c1c7"
+  },
+  {
+    "filename": "logical-replication-architecture.html",
+    "url": "https://www.postgresql.org/docs/16/logical-replication-architecture.html",
+    "bytes": 15836,
+    "sha256": "e31a6432f7335c97c5e4f4bad085c57267ff6c18f8bca5263dfe57412691c199"
+  },
+  {
+    "filename": "logical-replication-config.html",
+    "url": "https://www.postgresql.org/docs/16/logical-replication-config.html",
+    "bytes": 16178,
+    "sha256": "bdab4508dd66ed64589b690979cd3884ce46e41dd1f032d7e3bc81dfa719e8a0"
+  }
+]

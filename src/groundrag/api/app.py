@@ -1,0 +1,142 @@
+"""FastAPI application factory, lifespan wiring, and request middleware."""
+
+from __future__ import annotations
+
+import re
+import time
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+import httpx
+from fastapi import FastAPI, Request, Response
+from qdrant_client import AsyncQdrantClient
+
+from groundrag.api.deps import PostgresReadinessProbe, QdrantReadinessProbe
+from groundrag.api.errors import register_exception_handlers
+from groundrag.api.v1 import v1_router
+from groundrag.config import Settings
+from groundrag.db.session import create_engine, create_session_factory
+from groundrag.embeddings.base import Embedder, FakeEmbedder, FakeSparseEmbedder, SparseEmbedder
+from groundrag.embeddings.sparse import FastEmbedSparseEmbedder
+from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder
+from groundrag.logging import bind_log_context, clear_log_context, configure_logging, get_logger
+from groundrag.retrieval.qdrant_store import QdrantVectorStore
+from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Awaitable, Callable
+    from contextlib import AbstractAsyncContextManager
+
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_log = get_logger(__name__)
+
+
+def _resolve_request_id(raw: str | None) -> str:
+    if raw is not None and _REQUEST_ID_PATTERN.fullmatch(raw):
+        return raw
+    return str(uuid4())
+
+
+def _build_lifespan(
+    settings: Settings,
+) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = create_engine(settings.database_url)
+        session_factory = create_session_factory(engine)
+        qdrant_http = httpx.AsyncClient(
+            base_url=settings.qdrant_url,
+            timeout=settings.health_check_timeout_s,
+        )
+        qdrant_client = AsyncQdrantClient(
+            url=settings.qdrant_url,
+            timeout=int(max(1.0, settings.health_check_timeout_s)),
+            check_compatibility=False,
+        )
+        embedder: Embedder = (
+            FakeEmbedder()
+            if settings.embedding_model == "fake"
+            else SentenceTransformerEmbedder(settings.embedding_model)
+        )
+        sparse_embedder: SparseEmbedder | None
+        if not settings.sparse_embedding_model:
+            sparse_embedder = None
+        elif settings.embedding_model == "fake" or settings.sparse_embedding_model == "fake":
+            sparse_embedder = FakeSparseEmbedder()
+        else:
+            sparse_embedder = FastEmbedSparseEmbedder(settings.sparse_embedding_model)
+
+        reranker: Reranker | None = None
+        if settings.reranker_enabled:
+            reranker = (
+                FakeReranker()
+                if settings.embedding_model == "fake" or settings.reranker_model == "fake"
+                else CrossEncoderReranker(settings.reranker_model)
+            )
+
+        app.state.settings = settings
+        app.state.engine = engine
+        app.state.session_factory = session_factory
+        app.state.qdrant_http = qdrant_http
+        app.state.qdrant_client = qdrant_client
+        app.state.embedder = embedder
+        app.state.sparse_embedder = sparse_embedder
+        app.state.reranker = reranker
+        app.state.vector_store = QdrantVectorStore(qdrant_client)
+        app.state.postgres_probe = PostgresReadinessProbe(
+            engine,
+            timeout_s=settings.health_check_timeout_s,
+        )
+        app.state.qdrant_probe = QdrantReadinessProbe(
+            qdrant_http,
+            timeout_s=settings.health_check_timeout_s,
+        )
+        try:
+            yield
+        finally:
+            await qdrant_client.close()
+            await qdrant_http.aclose()
+            await engine.dispose()
+
+    return lifespan
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    resolved = settings or Settings()
+    configure_logging(log_level=resolved.log_level, environment=resolved.environment)
+
+    app = FastAPI(
+        title="GroundRAG API",
+        version=resolved.app_version,
+        lifespan=_build_lifespan(resolved),
+    )
+    app.state.settings = resolved
+
+    @app.middleware("http")
+    async def request_context_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
+        request.state.request_id = request_id
+        bind_log_context(request_id=request_id)
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        finally:
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            _log.info(
+                "http_request",
+                method=request.method,
+                path=request.url.path,
+                latency_ms=latency_ms,
+            )
+            clear_log_context()
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+    register_exception_handlers(app)
+    app.include_router(v1_router, prefix="/api/v1")
+    return app

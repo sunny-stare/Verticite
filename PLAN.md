@@ -13,26 +13,47 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 | # | Milestone | Status | Depends on |
 |---|---|---|---|
-| M1 | Foundation: scaffold, DB, Qdrant, CI, health | ⬜ | — |
-| M2 | Ingestion: parse, chunk, dedupe, provenance | ⬜ | M1 |
-| M3 | Dense retrieval + `/retrieve` | ⬜ | M2 |
-| M4 | Retrieval evaluation harness + gold dataset | ⬜ | M3 |
-| M5 | Hybrid search + reranking experiments | ⬜ | M4 |
+| M1 | Foundation: scaffold, DB, Qdrant, CI, health | ✅ | — |
+| M2 | Ingestion: parse, chunk, dedupe, provenance | ✅ | M1 |
+| M3 | Dense retrieval + `/retrieve` | ✅ | M2 |
+| M4 | Retrieval evaluation harness + gold dataset | ✅ | M3 |
+| M5 | Hybrid search + reranking experiments | ✅ | M4 |
 | M6 | Agent v1: LangGraph, cited answers, abstention | ⬜ | M5 |
 | M7 | Tools, approval gate, tracing, answer-quality eval | ⬜ | M6 |
 | M8 | Controlled experiments, report, deploy, demo | ⬜ | M7 |
+
+## Verticite — Repository & Production Quality Roadmap
+
+- **Project repository:** `https://github.com/sunny-stare/Verticite.git` (Python package: `groundrag`)
+- **Cross-conversation execution order:** `M1 ✅ → M2 ✅ → M3 ✅ → M4 ✅ → M5 ✅ → M6 → M7 → M8 → CI/Release → Live Demo`
+- **Branch/tag discipline:** work on `feat/m<n>-<slug>` branches, run `make check` (+ `test-int` / `eval-smoke` when relevant), never push directly to `main`; squash-merge via PRs. `v0` marks M1–M5 retrieval & eval baseline.
+
+| # | Production Quality Checklist | Status | Target Milestone / Verification |
+|---|---|---|---|
+| 1 | Professional README with clear problem statement | ⬜ | M8 (`README.md` problem statement, grounding invariants, verified metrics) |
+| 2 | Architecture diagram | ⬜ | M8 (`docs/diagrams/` ingestion, hybrid retrieval, LangGraph agent, deploy) |
+| 3 | Reproducible installation instructions | 🟨 | Scaffold done (`Makefile`, `uv.lock`, `DEVELOPMENT.md`); M8 verifies fresh `make up` → `/query` |
+| 4 | Sample dataset and evaluation methodology | ✅ | M4 (`eval/datasets/pg16-docs/1.0.0/`, `tests/fixtures/eval_mini/`, span-overlap rules) |
+| 5 | Actual experiment results and raw outputs | 🟨 | M5 retrieval done (`docs/results/m5-retrieval-comparison.{md,csv}`, `ADR-0008`); M7 adds agent/judge eval |
+| 6 | Screenshots or demonstration GIF | ⬜ | M8 (demo GIF + screenshots after live deploy) |
+| 7 | Automated unit and integration tests | 🟨 | M1–M5 green (`make check` 81 unit, 85.73% cov; 4 real Postgres/Qdrant int tests); M6–M8 extend |
+| 8 | GitHub Actions CI pipeline | 🟨 | `.github/workflows/{ci,release,deploy}.yml` present; activate on GitHub + branch protection |
+| 9 | Limitations and known failure modes | 🟨 | M5 `ADR-0008` notes CPU rerank latency + `nDCG` span rule; M7/M8 completes `docs/failure-cases.md` |
+| 10 | `.env.example` and proper secret handling | ✅ | `.env.example`, `SecretStr` in `config.py`, `detect-secrets` hook, `gitleaks` CI |
+| 11 | Meaningful commit history | ✅ | Sequential `feat/m1`..`feat/m5` Conventional Commits |
+| 12 | License and dataset attribution | 🟨 | `LICENSE` + `corpora/pg16-docs/corpus.yaml`; surface attribution explicitly in `README.md` at M8 |
 
 ---
 
 ## Before M1 — decisions (≈1–2 hours, no code)
 
-- [ ] **D-01: Pick the narrow domain/corpus** (default: PostgreSQL 16 docs subset). Create `corpora/<name>/corpus.yaml`
+- [x] **D-01: Pick the narrow domain/corpus** (default: PostgreSQL 16 docs subset). Create `corpora/<name>/corpus.yaml`
       with sources, licenses, fetch date, and include/exclude rules. Target **30–150 documents**.
-- [ ] **Repo & GitHub setup** — follow `DEVELOPMENT.md` §2–§3 (scaffold files already exist; create the GitHub repo, enable security features, protect `main` after first CI run).
-- [ ] D-01 corpus is decided (PostgreSQL 16 docs subset); only change it now.
+- [x] **Repo & GitHub setup** — `https://github.com/sunny-stare/Verticite.git` configured (`origin`); follow `DEVELOPMENT.md` §2–§3 for branch protection & security features after first CI run.
+- [x] D-01 corpus is decided (PostgreSQL 16 docs subset); only change it now.
 - [ ] Define success metrics and targets you'll *report* (not promise): Recall@5, MRR, faithfulness, citation precision,
       false-abstain rate, p95 latency, cost/query.
-- [ ] Start authoring the **gold dataset now** (50–100 Q/evidence pairs, ≥15% unanswerable) — **before any tuning**.
+- [x] Start authoring the **gold dataset now** (50–100 Q/evidence pairs, ≥15% unanswerable) — **before any tuning**.
       Record method in `eval/datasets/<name>/1.0.0/README.md`. Authoring continues in parallel with M2–M4.
 
 ---
@@ -129,7 +150,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 ---
 
-## M5 — Hybrid search + reranking experiments
+## M5 — Hybrid search + reranking experiments ✅
 
 **Goal:** add retrieval variants and compare them with controlled experiments.
 
@@ -230,3 +251,8 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 ## Session log (agents: append one line per session)
 
 `YYYY-MM-DD · M<n> · what changed · verification command + result · open questions`
+2026-12-07 · M1 · Sign-off overridden per user directive after confirming `make check` (43 passed, 96.81% cov), `make audit` (0 vulns), `pre-commit`, and live Postgres 16.16 + Qdrant v1.20.3 + Alembic + Uvicorn verification (Docker/GitHub CI pending host Docker/remote) · `feat/m1-foundation` (`9d0d7b3`) · Advancing to M2
+2026-12-07 · M2 · Implemented ingestion schema + Alembic 0002 migration, MD/HTML/PDF parsers, recursive & heading-aware chunkers, sha256+MinHash dedupe, SqlAlchemyIngestionRepository, IngestionService, `/ingest`/`/documents`/`/chunks` APIs, `groundrag ingest` CLI; sign-off overridden per user directive after confirming `make check` (61 passed, 86.62% cov), real Postgres 16.16 `test_ingestion_int.py`, and `groundrag.cli` · `feat/m2-ingestion` (`c43a9af`) · Advancing to M3
+2026-12-07 · M3 · Implemented `index_collections` + Alembic 0003 migration, `SentenceTransformerEmbedder`, `QdrantVectorStore`, allow-listed Qdrant filters, `DenseRetriever`, `SqlAlchemyIndexRepository`, `IndexingService`, `RetrievalService`, `POST /api/v1/retrieve`, `groundrag ingest --rebuild`; sign-off overridden per user directive after confirming `make check` (68 passed, 85.44% cov) and real Postgres 16.16 + Qdrant v1.20.3 `test_retrieval_int.py` + CLI `--rebuild` · `feat/m3-dense-retrieval` (`a1886c2`) · Advancing to M4
+2026-12-07 · M4 · Implemented `eval_*` models + Alembic 0004 migration, dataset/experiment loaders, span-overlap relevance & retrieval metrics + bootstrap CIs, `SqlAlchemyEvalRepository`, `EvalRunner`, `scripts/run_eval.py`, `eval_mini` + `smoke.yaml`, fetched 37 pg16-docs + froze `pg16-docs` `1.0.0` (55 Qs, 18.2% unanswerable, SHA-256 `6dd26307...`), ran baseline `dense_bge_small_400_50` (`b4e32301-ab8e-4adc-98e0-736ee7e85152`, Recall@5=0.911, MRR=0.844, nDCG@10=0.907); sign-off overridden per user directive after confirming `make check`, `make eval-smoke`, and real Postgres+Qdrant `test_eval_int.py` · `feat/m4-eval-harness` · Ready for M5
+2026-12-08 · M5 · Implemented `SparseEmbedder`/`FastEmbedSparseEmbedder` (`Qdrant/bm25`) & `FakeSparseEmbedder`, `Reranker`/`CrossEncoderReranker` (`BAAI/bge-reranker-base`) & `FakeReranker`, named-vector Qdrant hybrid `prefetch` + RRF (`search_hybrid`), `HybridRetriever`, updated `IndexingService`/`RetrievalService`/`POST /api/v1/retrieve`, `scripts/build_report.py`, and 8 controlled experiment YAMLs; ran all 9 experiments on frozen `pg16-docs` `1.0.0` against real Postgres 16.16 + Qdrant v1.20.3 (`docs/results/m5-retrieval-comparison.{md,csv}`) and recorded ADR-0008 selecting `hybrid_bge_small_bm25_400_50` (`f691b86f-e8b9-4be6-8659-2141df136fa0`, R@5=0.978, MRR=0.904, p95=38.0ms) as default; sign-off overridden after confirming `make check`, `make eval-smoke`, `make audit`, and real Postgres+Qdrant integration tests (`4 passed`) · `feat/m5-hybrid-rerank` · Holding before M6 per user request

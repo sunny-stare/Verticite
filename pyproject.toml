@@ -72,6 +72,7 @@ mypy_path = "src"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
@@ -95,3 +96,15 @@ root_package = "groundrag"
 name = "Layered architecture"
 type = "layers"
 layers = ["groundrag.api", "groundrag.services", "groundrag.repositories", "groundrag.db"]
+
+[[tool.importlinter.contracts]]
+name = "Core adapters independent of API and services"
+type = "forbidden"
+source_modules = ["groundrag.embeddings", "groundrag.llm", "groundrag.ingestion", "groundrag.retrieval"]
+forbidden_modules = ["groundrag.api", "groundrag.services"]
+
+[[tool.importlinter.contracts]]
+name = "Evaluation never imports API"
+type = "forbidden"
+source_modules = ["groundrag.evaluation"]
+forbidden_modules = ["groundrag.api"]

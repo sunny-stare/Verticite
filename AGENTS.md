@@ -12,7 +12,7 @@ contributors. These rules are **mandatory**. If a rule blocks you, stop and ask;
 3. This file.
 
 Anything outside the current milestone goes under "Parking lot" in `PLAN.md`; don't build it.
-Open decisions in the ADR index (**open**) must be confirmed with the human before you rely on them.
+Open decisions in the ADR index (**open**) must be confirmed with the human before you rely on them, unless the user explicitly delegates choosing best available local/free defaults.
 
 ## 1. Stack (do not substitute)
 
@@ -140,11 +140,11 @@ tests pass without running them.
 
 ## 11. Git, CI and tooling rules for agents
 
-- Work on a branch named `feat/m<n>-<slug>`; **never commit or push directly to `main`**, never force-push, never `--no-verify`.
+- Work on a branch named `feat/m<n>-<slug>`; never force-push, never `--no-verify`. Direct commits/pushes to `main` are allowed **only with explicit user confirmation** (default workflow: PR + squash-merge).
 - Use Conventional Commits and reference the milestone. Open PRs with the template; paste real `make check` output.
-- **Do not modify** `.github/workflows/*`, branch protection, `Dockerfile`, `docker-compose.prod.yml`, `Caddyfile` or `LICENSE` unless the current milestone explicitly says to; if you must, explain why in the PR.
+- Modifying `.github/workflows/*`, branch protection, `Dockerfile`, `docker-compose.prod.yml`, `Caddyfile` or `LICENSE` requires explicit user confirmation or milestone scope; explain changes clearly.
 - Never read, print or commit `.env`, `.env.prod`, SSH keys or tokens. If you see a secret, stop and tell the human to rotate it.
-- Do not run deploys, `gh repo` admin commands or anything that touches production/GitHub settings; those are human-run steps in `DEVELOPMENT.md`.
+- Running deploys, `gh repo` admin commands, or GitHub settings updates is allowed **only with explicit user confirmation** (and valid user-authenticated `gh` session; never bypass credentials).
 - One agent per branch. Parallel agents must use separate git worktrees.
 - Keep this file under ~20 KB (some tools truncate rule files at ~24 KB); put long material in `docs/` and link it.
 - Setup, IDE notes and the showcase checklist live in `DEVELOPMENT.md` — consult it before changing tooling.

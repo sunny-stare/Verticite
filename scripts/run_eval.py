@@ -1,0 +1,218 @@
+"""Run retrieval evaluation experiments (`make eval-smoke` or full Postgres/Qdrant)."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated
+
+import typer
+from qdrant_client import AsyncQdrantClient
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from groundrag.config import Settings  # noqa: E402
+from groundrag.db.session import create_engine, create_session_factory  # noqa: E402
+from groundrag.embeddings.base import (  # noqa: E402
+    Embedder,
+    FakeEmbedder,
+    FakeSparseEmbedder,
+    SparseEmbedder,
+    collection_name_for,
+)
+from groundrag.embeddings.sparse import FastEmbedSparseEmbedder  # noqa: E402
+from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder  # noqa: E402
+from groundrag.evaluation.dataset import load_eval_dataset, load_experiment_config  # noqa: E402
+from groundrag.evaluation.runner import EvalRunner  # noqa: E402
+from groundrag.ingestion.pipeline import compute_chunking_config_hash  # noqa: E402
+from groundrag.logging import configure_logging  # noqa: E402
+from groundrag.repositories.eval_repo import SqlAlchemyEvalRepository  # noqa: E402
+from groundrag.repositories.index_repo import SqlAlchemyIndexRepository  # noqa: E402
+from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository  # noqa: E402
+from groundrag.retrieval.dense import DenseRetriever  # noqa: E402
+from groundrag.retrieval.hybrid import HybridRetriever  # noqa: E402
+from groundrag.retrieval.qdrant_store import QdrantVectorStore  # noqa: E402
+from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker  # noqa: E402
+from groundrag.schemas.ingestion import IngestRequest  # noqa: E402
+from groundrag.services.indexing_service import IndexingService  # noqa: E402
+from groundrag.services.ingestion_service import IngestionService  # noqa: E402
+from groundrag.services.retrieval_service import RetrievalService  # noqa: E402
+
+if TYPE_CHECKING:
+    from groundrag.schemas.eval import (
+        EvalExperimentConfig,
+        EvalRunSummary,
+        LoadedEvalDataset,
+    )
+
+app = typer.Typer(add_completion=False)
+
+
+def _build_sparse(cfg: EvalExperimentConfig, *, use_fakes: bool) -> SparseEmbedder | None:
+    if cfg.sparse_model is None:
+        return None
+    if use_fakes or cfg.sparse_model == "fake":
+        return FakeSparseEmbedder()
+    return FastEmbedSparseEmbedder(cfg.sparse_model)
+
+
+def _build_reranker(cfg: EvalExperimentConfig, *, use_fakes: bool) -> Reranker | None:
+    if not cfg.rerank:
+        return None
+    if use_fakes or cfg.reranker_model == "fake":
+        return FakeReranker()
+    return CrossEncoderReranker(cfg.reranker_model or "BAAI/bge-reranker-base")
+
+
+async def _run_with_fakes(
+    cfg: EvalExperimentConfig,
+    dataset: LoadedEvalDataset,
+) -> EvalRunSummary:
+    fakes_mod = importlib.import_module("tests.fakes")
+    ing_repo = fakes_mod.InMemoryIngestionRepository()
+    idx_repo = fakes_mod.InMemoryIndexRepository(ing_repo)
+    eval_repo = fakes_mod.InMemoryEvalRepository(ing_repo)
+    embedder = FakeEmbedder(dim=64)
+    sparse_embedder = _build_sparse(cfg, use_fakes=True)
+    reranker = _build_reranker(cfg, use_fakes=True)
+    store = fakes_mod.InMemoryVectorStore()
+
+    await IngestionService(ing_repo, corpora_root=Path(cfg.corpora_dir)).ingest_corpus(
+        IngestRequest(corpus=cfg.corpus, chunking=cfg.chunking)
+    )
+    col = await IndexingService(
+        idx_repo,
+        embedder,
+        store,
+        sparse_embedder=sparse_embedder,
+    ).index_corpus(cfg.corpus, cfg.chunking)
+    dense_ret = DenseRetriever(embedder, store, reranker=reranker)
+    hybrid_ret = (
+        HybridRetriever(embedder, sparse_embedder, store, reranker=reranker)
+        if sparse_embedder is not None
+        else None
+    )
+    retrieval_svc = RetrievalService(
+        idx_repo,
+        dense_ret,
+        hybrid_retriever=hybrid_ret,
+        default_dense_model=embedder.name,
+    )
+    runner = EvalRunner(
+        eval_repo,
+        retrieval_svc,
+        clock=lambda: datetime(2026, 12, 7, 12, 0, tzinfo=UTC),
+    )
+    return await runner.run_retrieval_eval(dataset, cfg, collection_name=col.name)
+
+
+async def _run_with_real_infra(
+    cfg: EvalExperimentConfig,
+    dataset: LoadedEvalDataset,
+    settings: Settings,
+) -> EvalRunSummary:
+    engine = create_engine(settings.database_url)
+    session_factory = create_session_factory(engine)
+    qdrant_client = AsyncQdrantClient(
+        url=settings.qdrant_url,
+        timeout=int(max(1.0, settings.health_check_timeout_s)),
+        check_compatibility=False,
+    )
+    use_fakes = cfg.dense_model == "fake"
+    embedder: Embedder = (
+        FakeEmbedder() if use_fakes else SentenceTransformerEmbedder(cfg.dense_model)
+    )
+    sparse_embedder = _build_sparse(cfg, use_fakes=use_fakes)
+    reranker = _build_reranker(cfg, use_fakes=use_fakes)
+    vector_store = QdrantVectorStore(qdrant_client)
+    try:
+        async with session_factory() as session:
+            ing_repo = SqlAlchemyIngestionRepository(session)
+            idx_repo = SqlAlchemyIndexRepository(session)
+            eval_repo = SqlAlchemyEvalRepository(session)
+
+            await IngestionService(ing_repo, corpora_root=Path(cfg.corpora_dir)).ingest_corpus(
+                IngestRequest(corpus=cfg.corpus, chunking=cfg.chunking)
+            )
+            cfg_hash = compute_chunking_config_hash(cfg.chunking)
+            expected_col_name = collection_name_for(
+                cfg_hash,
+                embedder.name,
+                sparse_embedder.name if sparse_embedder is not None else None,
+            )
+            col = await idx_repo.get_ready_collection(collection_name=expected_col_name)
+            if col is None:
+                col = await IndexingService(
+                    idx_repo,
+                    embedder,
+                    vector_store,
+                    sparse_embedder=sparse_embedder,
+                ).index_corpus(
+                    cfg.corpus,
+                    cfg.chunking,
+                )
+            dense_ret = DenseRetriever(embedder, vector_store, reranker=reranker)
+            hybrid_ret = (
+                HybridRetriever(embedder, sparse_embedder, vector_store, reranker=reranker)
+                if sparse_embedder is not None
+                else None
+            )
+            retrieval_svc = RetrievalService(
+                idx_repo,
+                dense_ret,
+                hybrid_retriever=hybrid_ret,
+                default_dense_model=embedder.name,
+            )
+            summary = await EvalRunner(eval_repo, retrieval_svc).run_retrieval_eval(
+                dataset,
+                cfg,
+                collection_name=col.name,
+            )
+            await session.commit()
+            return summary
+    finally:
+        await qdrant_client.close()
+        await engine.dispose()
+
+
+@app.command()
+def main(
+    experiment: Annotated[Path, typer.Option("--experiment", help="Path to experiment YAML")],
+    fakes: Annotated[bool, typer.Option("--fakes", help="Run in-memory with FakeEmbedder")] = False,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", help="Optional JSON output path"),
+    ] = None,
+) -> None:
+    """Execute an evaluation experiment and output the persisted summary JSON."""
+    settings = Settings()
+    configure_logging(
+        log_level=settings.log_level,
+        environment=settings.environment,
+        stream=sys.stderr,
+    )
+    cfg = load_experiment_config(experiment)
+    dataset = load_eval_dataset(
+        Path(cfg.dataset_path),
+        name=cfg.dataset_name,
+        version=cfg.dataset_version,
+    )
+    summary = (
+        asyncio.run(_run_with_fakes(cfg, dataset))
+        if fakes
+        else asyncio.run(_run_with_real_infra(cfg, dataset, settings))
+    )
+    rendered = summary.model_dump_json(indent=2)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(rendered + "\n", encoding="utf-8")
+    typer.echo(rendered)
+
+
+if __name__ == "__main__":
+    app()
