@@ -15,11 +15,13 @@ from qdrant_client import AsyncQdrantClient
 from groundrag.api.deps import PostgresReadinessProbe, QdrantReadinessProbe
 from groundrag.api.errors import register_exception_handlers
 from groundrag.api.v1 import v1_router
-from groundrag.config import Settings
+from groundrag.config import Environment, LLMProvider, Settings
 from groundrag.db.session import create_engine, create_session_factory
 from groundrag.embeddings.base import Embedder, FakeEmbedder, FakeSparseEmbedder, SparseEmbedder
 from groundrag.embeddings.sparse import FastEmbedSparseEmbedder
 from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder
+from groundrag.llm.factory import build_llm_client
+from groundrag.llm.fake import FakeLLM
 from groundrag.logging import bind_log_context, clear_log_context, configure_logging, get_logger
 from groundrag.retrieval.qdrant_store import QdrantVectorStore
 from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker
@@ -27,6 +29,8 @@ from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reran
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
+
+    from groundrag.llm.base import LLMClient
 
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _log = get_logger(__name__)
@@ -75,6 +79,21 @@ def _build_lifespan(
                 else CrossEncoderReranker(settings.reranker_model)
             )
 
+        llm_client: LLMClient
+        if settings.llm_provider == LLMProvider.FAKE or (
+            settings.environment == Environment.TEST
+            and not settings.llm_api_key.get_secret_value()
+            and not settings.llm_base_url
+        ):
+            llm_client = FakeLLM(model_name=settings.llm_model or "fake-llm")
+        else:
+            llm_client = build_llm_client(
+                settings.llm_provider,
+                base_url=settings.llm_base_url,
+                api_key=settings.llm_api_key,
+                model=settings.llm_model,
+            )
+
         app.state.settings = settings
         app.state.engine = engine
         app.state.session_factory = session_factory
@@ -83,6 +102,7 @@ def _build_lifespan(
         app.state.embedder = embedder
         app.state.sparse_embedder = sparse_embedder
         app.state.reranker = reranker
+        app.state.llm_client = llm_client
         app.state.vector_store = QdrantVectorStore(qdrant_client)
         app.state.postgres_probe = PostgresReadinessProbe(
             engine,
@@ -95,6 +115,9 @@ def _build_lifespan(
         try:
             yield
         finally:
+            aclose = getattr(llm_client, "aclose", None)
+            if callable(aclose):
+                await aclose()
             await qdrant_client.close()
             await qdrant_http.aclose()
             await engine.dispose()

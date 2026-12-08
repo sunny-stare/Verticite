@@ -18,7 +18,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 | M3 | Dense retrieval + `/retrieve` | ✅ | M2 |
 | M4 | Retrieval evaluation harness + gold dataset | ✅ | M3 |
 | M5 | Hybrid search + reranking experiments | ✅ | M4 |
-| M6 | Agent v1: LangGraph, cited answers, abstention | ⬜ | M5 |
+| M6 | Agent v1: LangGraph, cited answers, abstention | ✅ | M5 |
 | M7 | Tools, approval gate, tracing, answer-quality eval | ⬜ | M6 |
 | M8 | Controlled experiments, report, deploy, demo | ⬜ | M7 |
 
@@ -172,7 +172,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 
 ---
 
-## M6 — Agent v1: LangGraph with cited answers and abstention
+## M6 — Agent v1: LangGraph with cited answers and abstention ✅
 
 **Goal:** an end-to-end `/query` that answers with validated citations or abstains.
 
@@ -256,3 +256,4 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done
 2026-12-07 · M3 · Implemented `index_collections` + Alembic 0003 migration, `SentenceTransformerEmbedder`, `QdrantVectorStore`, allow-listed Qdrant filters, `DenseRetriever`, `SqlAlchemyIndexRepository`, `IndexingService`, `RetrievalService`, `POST /api/v1/retrieve`, `groundrag ingest --rebuild`; sign-off overridden per user directive after confirming `make check` (68 passed, 85.44% cov) and real Postgres 16.16 + Qdrant v1.20.3 `test_retrieval_int.py` + CLI `--rebuild` · `feat/m3-dense-retrieval` (`a1886c2`) · Advancing to M4
 2026-12-07 · M4 · Implemented `eval_*` models + Alembic 0004 migration, dataset/experiment loaders, span-overlap relevance & retrieval metrics + bootstrap CIs, `SqlAlchemyEvalRepository`, `EvalRunner`, `scripts/run_eval.py`, `eval_mini` + `smoke.yaml`, fetched 37 pg16-docs + froze `pg16-docs` `1.0.0` (55 Qs, 18.2% unanswerable, SHA-256 `6dd26307...`), ran baseline `dense_bge_small_400_50` (`b4e32301-ab8e-4adc-98e0-736ee7e85152`, Recall@5=0.911, MRR=0.844, nDCG@10=0.907); sign-off overridden per user directive after confirming `make check`, `make eval-smoke`, and real Postgres+Qdrant `test_eval_int.py` · `feat/m4-eval-harness` · Ready for M5
 2026-12-08 · M5 · Implemented `SparseEmbedder`/`FastEmbedSparseEmbedder` (`Qdrant/bm25`) & `FakeSparseEmbedder`, `Reranker`/`CrossEncoderReranker` (`BAAI/bge-reranker-base`) & `FakeReranker`, named-vector Qdrant hybrid `prefetch` + RRF (`search_hybrid`), `HybridRetriever`, updated `IndexingService`/`RetrievalService`/`POST /api/v1/retrieve`, `scripts/build_report.py`, and 8 controlled experiment YAMLs; ran all 9 experiments on frozen `pg16-docs` `1.0.0` against real Postgres 16.16 + Qdrant v1.20.3 (`docs/results/m5-retrieval-comparison.{md,csv}`) and recorded ADR-0008 selecting `hybrid_bge_small_bm25_400_50` (`f691b86f-e8b9-4be6-8659-2141df136fa0`, R@5=0.978, MRR=0.904, p95=38.0ms) as default; sign-off overridden after confirming `make check`, `make eval-smoke`, `make audit`, and real Postgres+Qdrant integration tests (`4 passed`) · `feat/m5-hybrid-rerank` · Holding before M6 per user request
+2026-12-09 · M6 · Implemented `AnthropicLLMClient`, `OpenAICompatLLMClient`, `build_llm_client`, structured-output retry & versioned `llm/prompts/*.md` (updated `ADR-002` with model pricing), M6 DB models + Alembic `0005_agent_tables`, `AgentPolicy`, deterministic `validate_citations`, LangGraph workflow (`classify → retrieve → grade_evidence → rewrite_query → generate → validate_citations → abstain | ask_followup → finalize`), `SqlAlchemyAgentRepository`, `QueryService`, `POST /api/v1/query`, `GET /api/v1/runs/{id}`, `GET /api/v1/runs/{id}/trace`, plus unit/property/contract/int/live tests · `ruff` + `lint-imports` + `mypy --strict` + `pytest` (102 passed, 86.48% cov); integration/live pending local Postgres/Qdrant/LLM · `feat/m6-agent-v1` · Ready for M7

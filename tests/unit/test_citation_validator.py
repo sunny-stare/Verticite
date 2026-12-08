@@ -1,0 +1,166 @@
+"""Unit and Hypothesis property tests for citation validator and AnswerPayload invariants."""
+
+from __future__ import annotations
+
+from uuid import uuid4
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from pydantic import ValidationError
+
+from groundrag.agent.citation_validator import validate_citations
+from groundrag.schemas.agent import (
+    AbstainReason,
+    AgentRunStatus,
+    AnswerPayload,
+    Citation,
+    DraftCitation,
+)
+from groundrag.schemas.retrieval import RetrievalStage, RetrievedChunk
+
+
+def _chunk(text: str) -> RetrievedChunk:
+    return RetrievedChunk(
+        chunk_id=uuid4(),
+        document_id=uuid4(),
+        score=0.9,
+        rank=1,
+        stage=RetrievalStage.FUSED,
+        text=text,
+        document_title="11.2 Index Types",
+        section_path=("Chapter 11", "11.2 Index Types"),
+        source_uri="https://www.postgresql.org/docs/16/indexes-types.html",
+        page_start=1,
+        page_end=1,
+    )
+
+
+def test_validate_citations_happy_path_with_whitespace_normalization() -> None:
+    c1 = _chunk("PostgreSQL provides\nseveral   index types: B-tree, Hash, GiST, SP-GiST, GIN.")
+    res = validate_citations(
+        answer_text="PostgreSQL offers B-tree and GIN indexes [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="PostgreSQL provides several index types: B-tree, Hash",
+                claim_text="PostgreSQL offers B-tree and GIN indexes",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert res.valid is True
+    assert len(res.validated_citations) == 1
+    assert res.validated_citations[0].chunk_id == c1.chunk_id
+
+
+def test_validate_citations_rejects_mismatched_markers_and_bad_quotes() -> None:
+    c1 = _chunk("B-tree indexes handle equality and range queries.")
+
+    bad_quote = validate_citations(
+        answer_text="B-tree indexes handle full-text search [1].",
+        draft_citations=[DraftCitation(marker=1, chunk_id=c1.chunk_id, quote="full-text search")],
+        retrieved_chunks=[c1],
+    )
+    assert bad_quote.valid is False
+    assert "not a substring" in (bad_quote.reason or "")
+
+    bad_marker = validate_citations(
+        answer_text="B-tree indexes handle equality [2].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="B-tree indexes handle equality",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert bad_marker.valid is False
+    assert "do not match" in (bad_marker.reason or "")
+
+    unknown_chunk = validate_citations(
+        answer_text="Answer [1].",
+        draft_citations=[DraftCitation(marker=1, chunk_id=uuid4(), quote="Answer")],
+        retrieved_chunks=[c1],
+    )
+    assert unknown_chunk.valid is False
+    assert "unknown chunk_id" in (unknown_chunk.reason or "")
+
+    empty_cits = validate_citations(
+        answer_text="Uncited answer.",
+        draft_citations=[],
+        retrieved_chunks=[c1],
+    )
+    assert empty_cits.valid is False
+
+
+@given(
+    answer_text=st.text(min_size=1, max_size=200).filter(lambda s: "[" not in s and "]" not in s),
+    marker=st.integers(min_value=1, max_value=9),
+)
+def test_property_answered_requires_matching_citations(answer_text: str, marker: int) -> None:
+    # Cannot construct status=answered without citations
+    with pytest.raises(ValidationError):
+        AnswerPayload(
+            run_id=uuid4(),
+            status=AgentRunStatus.ANSWERED,
+            answer=answer_text,
+            citations=(),
+        )
+
+    cit = Citation(
+        marker=marker,
+        chunk_id=uuid4(),
+        document_title="Doc",
+        source_uri="https://example.com",
+        quote="exact quote",
+    )
+
+    # Cannot construct status=answered when marker [n] is missing from answer text
+    with pytest.raises(ValidationError):
+        AnswerPayload(
+            run_id=uuid4(),
+            status=AgentRunStatus.ANSWERED,
+            answer=answer_text,
+            citations=(cit,),
+        )
+
+    # Valid when marker [n] is present and matches citation
+    valid = AnswerPayload(
+        run_id=uuid4(),
+        status=AgentRunStatus.ANSWERED,
+        answer=f"{answer_text} [{marker}]",
+        citations=(cit,),
+    )
+    assert valid.status == AgentRunStatus.ANSWERED
+    assert len(valid.citations) == 1
+
+
+@given(reason=st.sampled_from(list(AbstainReason)))
+def test_property_abstained_forbids_citations(reason: AbstainReason) -> None:
+    cit = Citation(
+        marker=1,
+        chunk_id=uuid4(),
+        document_title="Doc",
+        source_uri="https://example.com",
+        quote="exact quote",
+    )
+    with pytest.raises(ValidationError):
+        AnswerPayload(
+            run_id=uuid4(),
+            status=AgentRunStatus.ABSTAINED,
+            answer="Cannot answer.",
+            citations=(cit,),
+            abstain_reason=reason,
+        )
+
+    ok = AnswerPayload(
+        run_id=uuid4(),
+        status=AgentRunStatus.ABSTAINED,
+        answer="Cannot answer.",
+        citations=(),
+        abstain_reason=reason,
+    )
+    assert ok.citations == ()
