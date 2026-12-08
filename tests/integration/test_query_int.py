@@ -97,7 +97,7 @@ async def test_query_persists_full_trace_in_postgres_and_qdrant() -> None:
             dense = DenseRetriever(embedder, store)
             hybrid = HybridRetriever(embedder, sparse_embedder, store)
             pre_chunks = await hybrid.retrieve(
-                "B-tree index",
+                "How do B-tree indexes work?",
                 RetrievalConfig(
                     collection_name=col.name,
                     top_k=3,
