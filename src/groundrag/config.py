@@ -62,10 +62,12 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
 
     llm_provider: LLMProvider = LLMProvider.ANTHROPIC
+    llm_base_url: str = ""
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
 
     judge_provider: LLMProvider = LLMProvider.OPENAI_COMPAT
+    judge_base_url: str = ""
     judge_api_key: SecretStr = SecretStr("")
     judge_model: str = ""
 
