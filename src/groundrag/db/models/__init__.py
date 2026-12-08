@@ -7,6 +7,7 @@ from groundrag.db.models.agent import (
     Conversation,
     Message,
     RetrievedPassage,
+    ToolCall,
 )
 from groundrag.db.models.eval import EvalDataset, EvalQuestion, EvalResult, EvalRun
 from groundrag.db.models.ingestion import (
@@ -37,4 +38,5 @@ __all__ = [
     "IngestionJob",
     "Message",
     "RetrievedPassage",
+    "ToolCall",
 ]

@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     reranker_model: str = "BAAI/bge-reranker-base"
     corpora_dir: str = "corpora"
     tracing_backend: TracingBackend = TracingBackend.DB
+    langfuse_public_key: str = ""
+    langfuse_secret_key: SecretStr = SecretStr("")
+    langfuse_base_url: str = "https://cloud.langfuse.com"
     query_daily_budget_usd: float = Field(default=2.0, ge=0.0)
     health_check_timeout_s: float = Field(default=2.0, gt=0.0, le=30.0)
 

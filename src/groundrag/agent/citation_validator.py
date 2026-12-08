@@ -12,6 +12,7 @@ from groundrag.schemas.agent import Citation, DraftCitation
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from groundrag.agent.state import ToolCallRecord
     from groundrag.schemas.retrieval import RetrievedChunk
 
 _MARKER_RE = re.compile(r"\[(\d+)\]")
@@ -27,7 +28,8 @@ class CitationCheckRecord(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    chunk_id_str: str
+    chunk_id_str: str | None = None
+    tool_call_id_str: str | None = None
     ordinal: int
     quote: str
     claim_text: str
@@ -51,14 +53,16 @@ def validate_citations(
     answer_text: str,
     draft_citations: Sequence[DraftCitation],
     retrieved_chunks: Sequence[RetrievedChunk],
+    tool_calls: Sequence[ToolCallRecord] = (),
 ) -> CitationValidationResult:
-    """Validate that every `[n]` marker maps to a citation whose quote is in the chunk."""
+    """Validate that every `[n]` marker maps to a chunk or tool-call quote."""
     if not answer_text.strip():
         return CitationValidationResult(valid=False, reason="Answer text is empty.")
     if not draft_citations:
         return CitationValidationResult(valid=False, reason="No citations provided.")
 
     chunk_by_id = {chunk.chunk_id: chunk for chunk in retrieved_chunks}
+    tool_by_id = {tc.id: tc for tc in tool_calls}
     markers = [c.marker for c in draft_citations]
     if len(markers) != len(set(markers)):
         return CitationValidationResult(valid=False, reason="Duplicate citation markers.")
@@ -79,6 +83,53 @@ def validate_citations(
     failure_reasons: list[str] = []
 
     for ordinal, draft in enumerate(draft_citations, start=1):
+        norm_quote = normalize_whitespace(draft.quote)
+        if draft.tool_call_id is not None:
+            tc = tool_by_id.get(draft.tool_call_id)
+            if tc is None:
+                records.append(
+                    CitationCheckRecord(
+                        tool_call_id_str=str(draft.tool_call_id),
+                        ordinal=ordinal,
+                        quote=draft.quote,
+                        claim_text=draft.claim_text,
+                        validated=False,
+                        validation_method="tool_result_substring_and_marker",
+                    )
+                )
+                failure_reasons.append(f"Marker [{draft.marker}] references unknown tool_call_id.")
+                continue
+            norm_summary = normalize_whitespace(tc.summary)
+            is_valid = bool(norm_quote) and norm_quote in norm_summary
+            records.append(
+                CitationCheckRecord(
+                    tool_call_id_str=str(draft.tool_call_id),
+                    ordinal=ordinal,
+                    quote=draft.quote,
+                    claim_text=draft.claim_text,
+                    validated=is_valid,
+                    validation_method="tool_result_substring_and_marker",
+                )
+            )
+            if not is_valid:
+                failure_reasons.append(
+                    f"Marker [{draft.marker}] quote is not a substring of tool {tc.id} summary."
+                )
+                continue
+            validated.append(
+                Citation(
+                    marker=draft.marker,
+                    tool_call_id=tc.id,
+                    document_title=f"Tool: {tc.tool_name}",
+                    source_uri=f"tool://{tc.tool_name}/{tc.id}",
+                    quote=draft.quote,
+                    claim_text=draft.claim_text,
+                )
+            )
+            continue
+
+        if draft.chunk_id is None:
+            continue
         chunk = chunk_by_id.get(draft.chunk_id)
         if chunk is None:
             records.append(
@@ -93,7 +144,6 @@ def validate_citations(
             failure_reasons.append(f"Marker [{draft.marker}] references unknown chunk_id.")
             continue
 
-        norm_quote = normalize_whitespace(draft.quote)
         norm_chunk = normalize_whitespace(chunk.text)
         is_valid = bool(norm_quote) and norm_quote in norm_chunk
         records.append(

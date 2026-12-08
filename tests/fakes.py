@@ -8,8 +8,21 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
+from groundrag.errors import ConflictError, NotFoundError
 from groundrag.ingestion.dedupe import DedupeCandidate
 from groundrag.retrieval.hybrid import reciprocal_rank_fusion
+from groundrag.schemas.agent import (
+    AgentRunDetailResponse,
+    AgentRunStatus,
+    AgentRunTraceResponse,
+    AgentStepDTO,
+    AnswerPayload,
+    ApprovalStatus,
+    CitationTraceDTO,
+    QueryClass,
+    RetrievedPassageTraceDTO,
+    ToolCallTraceDTO,
+)
 from groundrag.schemas.eval import (
     EvalAggregateMetrics,
     EvalResultRecord,
@@ -45,6 +58,7 @@ from groundrag.schemas.retrieval import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from groundrag.agent.state import PassageRecord, StepRecord, ToolCallRecord
     from groundrag.embeddings.base import SparseVector
     from groundrag.retrieval.base import ChunkVectorPoint
 
@@ -727,3 +741,248 @@ class InMemoryEvalRepository:
                 )
             )
         return out
+
+
+class InMemoryAgentRepository:
+    """In-memory `AgentRepository` for unit and smoke tests."""
+
+    def __init__(self, *, existing_conversations: set[UUID] | None = None) -> None:
+        self.conversations = existing_conversations or set()
+        self.runs: dict[UUID, AgentRunDetailResponse] = {}
+        self.traces: dict[UUID, AgentRunTraceResponse] = {}
+        self.tool_call_runs: dict[UUID, UUID] = {}
+
+    async def verify_conversation_exists(self, conversation_id: UUID) -> None:
+        if conversation_id not in self.conversations:
+            raise NotFoundError(f"Conversation '{conversation_id}' not found.")
+
+    async def save_run_with_trace(
+        self,
+        *,
+        run_id: UUID,
+        conversation_id: UUID | None,
+        query: str,
+        query_class: QueryClass,
+        status: AgentRunStatus,
+        answer: AnswerPayload,
+        retrieval_config: dict[str, object],
+        agent_policy: dict[str, object],
+        model: str,
+        prompt_versions: dict[str, str],
+        latency_ms: int,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+        git_sha: str,
+        steps: Sequence[StepRecord],
+        passages: Sequence[PassageRecord],
+        citation_records: Sequence[dict[str, object]],
+        tool_calls: Sequence[ToolCallRecord] = (),
+        pending_tool_call: ToolCallRecord | None = None,
+        error: str | None = None,
+    ) -> None:
+        now = datetime.now(tz=UTC)
+        detail = AgentRunDetailResponse(
+            id=run_id,
+            conversation_id=conversation_id,
+            query=query,
+            query_class=query_class,
+            status=status,
+            answer=answer,
+            retrieval_config=retrieval_config,
+            agent_policy=agent_policy,
+            model=model,
+            prompt_versions=prompt_versions,
+            latency_ms=latency_ms,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost_usd=cost_usd,
+            trace_id=str(run_id),
+            error=error,
+            git_sha=git_sha,
+            created_at=now,
+        )
+        all_tcs = list(tool_calls)
+        if pending_tool_call is not None:
+            all_tcs.append(pending_tool_call)
+        for tc in all_tcs:
+            self.tool_call_runs[tc.id] = run_id
+
+        self.runs[run_id] = detail
+        self.traces[run_id] = AgentRunTraceResponse(
+            run=detail,
+            steps=tuple(
+                AgentStepDTO(
+                    ordinal=s.ordinal,
+                    node=s.node,
+                    input=s.input,
+                    output=s.output,
+                    latency_ms=s.latency_ms,
+                    error=s.error,
+                    created_at=now,
+                )
+                for s in steps
+            ),
+            retrieved_passages=tuple(
+                RetrievedPassageTraceDTO(
+                    chunk_id=p.chunk_id,
+                    rank=p.rank,
+                    score=p.score,
+                    stage=p.stage,
+                    attempt=p.attempt,
+                )
+                for p in passages
+            ),
+            citations=tuple(
+                CitationTraceDTO(
+                    chunk_id=UUID(str(c["chunk_id"])) if c.get("chunk_id") is not None else None,
+                    tool_call_id=(
+                        UUID(str(c["tool_call_id"])) if c.get("tool_call_id") is not None else None
+                    ),
+                    ordinal=int(str(c["ordinal"])),
+                    quote=str(c["quote"]),
+                    claim_text=str(c.get("claim_text", "")),
+                    validated=bool(c["validated"]),
+                    validation_method=str(c["validation_method"]),
+                )
+                for c in citation_records
+            ),
+            tool_calls=tuple(
+                ToolCallTraceDTO(
+                    id=tc.id,
+                    tool_name=tc.tool_name,
+                    args=tc.args,
+                    result=tc.result,
+                    consequential=tc.consequential,
+                    approval_status=tc.approval_status,
+                    decided_by=tc.decided_by,
+                    decided_at=now if tc.decided_by else None,
+                    error=tc.error,
+                )
+                for tc in all_tcs
+            ),
+        )
+
+    async def get_run(self, run_id: UUID) -> AgentRunDetailResponse | None:
+        return self.runs.get(run_id)
+
+    async def get_run_trace(self, run_id: UUID) -> AgentRunTraceResponse | None:
+        return self.traces.get(run_id)
+
+    async def get_tool_call(self, tool_call_id: UUID) -> tuple[ToolCallTraceDTO, UUID] | None:
+        run_id = self.tool_call_runs.get(tool_call_id)
+        if run_id is None:
+            return None
+        trace = self.traces[run_id]
+        for tc in trace.tool_calls:
+            if tc.id == tool_call_id:
+                return tc, run_id
+        return None
+
+    async def record_approval_decision(
+        self,
+        tool_call_id: UUID,
+        *,
+        approved: bool,
+        decided_by: str,
+        decided_at: datetime,
+    ) -> tuple[ToolCallTraceDTO, UUID]:
+        found = await self.get_tool_call(tool_call_id)
+        if found is None:
+            raise NotFoundError(f"Tool call '{tool_call_id}' not found.")
+        _tc, run_id = found
+        trace = self.traces[run_id]
+        updated_tcs: list[ToolCallTraceDTO] = []
+        target: ToolCallTraceDTO | None = None
+        for item in trace.tool_calls:
+            if item.id == tool_call_id:
+                if item.approval_status != ApprovalStatus.PENDING:
+                    raise ConflictError("Tool call is not pending.")
+                target = item.model_copy(
+                    update={
+                        "approval_status": (
+                            ApprovalStatus.APPROVED if approved else ApprovalStatus.REJECTED
+                        ),
+                        "decided_by": decided_by,
+                        "decided_at": decided_at,
+                    }
+                )
+                updated_tcs.append(target)
+            else:
+                updated_tcs.append(item)
+        self.traces[run_id] = trace.model_copy(update={"tool_calls": tuple(updated_tcs)})
+        if target is None:  # pragma: no cover
+            raise NotFoundError(f"Tool call '{tool_call_id}' not found.")
+        return target, run_id
+
+    async def update_run_resumed(
+        self,
+        *,
+        run_id: UUID,
+        status: AgentRunStatus,
+        answer: AnswerPayload,
+        latency_ms: int,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+        new_steps: Sequence[StepRecord],
+        citation_records: Sequence[dict[str, object]],
+        updated_tool_call: ToolCallRecord | None = None,
+    ) -> None:
+        now = datetime.now(tz=UTC)
+        detail = self.runs[run_id].model_copy(
+            update={
+                "status": status,
+                "answer": answer,
+                "latency_ms": latency_ms,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "cost_usd": cost_usd,
+            }
+        )
+        self.runs[run_id] = detail
+        trace = self.traces[run_id]
+        steps = list(trace.steps) + [
+            AgentStepDTO(
+                ordinal=s.ordinal,
+                node=s.node,
+                input=s.input,
+                output=s.output,
+                latency_ms=s.latency_ms,
+                error=s.error,
+                created_at=now,
+            )
+            for s in new_steps
+        ]
+        cits = list(trace.citations) + [
+            CitationTraceDTO(
+                chunk_id=UUID(str(c["chunk_id"])) if c.get("chunk_id") is not None else None,
+                tool_call_id=(
+                    UUID(str(c["tool_call_id"])) if c.get("tool_call_id") is not None else None
+                ),
+                ordinal=int(str(c["ordinal"])),
+                quote=str(c["quote"]),
+                claim_text=str(c.get("claim_text", "")),
+                validated=bool(c["validated"]),
+                validation_method=str(c["validation_method"]),
+            )
+            for c in citation_records
+        ]
+        tcs = list(trace.tool_calls)
+        if updated_tool_call is not None:
+            tcs = [
+                tc.model_copy(
+                    update={"result": updated_tool_call.result, "error": updated_tool_call.error}
+                )
+                if tc.id == updated_tool_call.id
+                else tc
+                for tc in tcs
+            ]
+        self.traces[run_id] = trace.model_copy(
+            update={
+                "run": detail,
+                "steps": tuple(steps),
+                "citations": tuple(cits),
+                "tool_calls": tuple(tcs),
+            }
+        )

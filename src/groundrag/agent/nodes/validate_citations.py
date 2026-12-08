@@ -20,11 +20,13 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
     draft_answer = state.get("draft_answer", "")
     draft_citations = state.get("draft_citations", [])
     chunks = state.get("retrieved_chunks", [])
+    tool_calls = state.get("tool_calls", [])
 
     outcome = validate_citations(
         answer_text=draft_answer,
         draft_citations=draft_citations,
         retrieved_chunks=chunks,
+        tool_calls=tool_calls,
     )
     latency_ms = int((time.perf_counter() - started) * 1000)
 
@@ -35,6 +37,7 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
     serialized_records: list[dict[str, object]] = [
         {
             "chunk_id": rec.chunk_id_str,
+            "tool_call_id": rec.tool_call_id_str,
             "ordinal": rec.ordinal,
             "quote": rec.quote,
             "claim_text": rec.claim_text,

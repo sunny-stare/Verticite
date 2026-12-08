@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
@@ -16,26 +17,31 @@ from groundrag.db.models.agent import (
     Conversation,
     Message,
     RetrievedPassage,
+    ToolCall,
 )
-from groundrag.errors import NotFoundError
+from groundrag.db.models.ingestion import Chunk, Document
+from groundrag.errors import ConflictError, NotFoundError
 from groundrag.schemas.agent import (
     AgentRunDetailResponse,
     AgentRunStatus,
     AgentRunTraceResponse,
     AgentStepDTO,
     AnswerPayload,
+    ApprovalStatus,
     CitationTraceDTO,
     MessageRole,
     QueryClass,
     RetrievedPassageTraceDTO,
+    ToolCallTraceDTO,
 )
+from groundrag.tools.base import DocLookupMatch
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from groundrag.agent.state import PassageRecord, StepRecord
+    from groundrag.agent.state import PassageRecord, StepRecord, ToolCallRecord
 
 
 class AgentRepository(Protocol):
@@ -66,6 +72,8 @@ class AgentRepository(Protocol):
         steps: Sequence[StepRecord],
         passages: Sequence[PassageRecord],
         citation_records: Sequence[dict[str, object]],
+        tool_calls: Sequence[ToolCallRecord] = (),
+        pending_tool_call: ToolCallRecord | None = None,
         error: str | None = None,
     ) -> None:
         """Persist an agent run and all associated trace records."""
@@ -77,6 +85,38 @@ class AgentRepository(Protocol):
 
     async def get_run_trace(self, run_id: UUID) -> AgentRunTraceResponse | None:
         """Fetch an agent run along with steps, retrieved passages, and citations."""
+        ...
+
+    async def get_tool_call(self, tool_call_id: UUID) -> tuple[ToolCallTraceDTO, UUID] | None:
+        """Fetch `(ToolCallTraceDTO, agent_run_id)` by `tool_call_id`."""
+        ...
+
+    async def record_approval_decision(
+        self,
+        tool_call_id: UUID,
+        *,
+        approved: bool,
+        decided_by: str,
+        decided_at: datetime,
+    ) -> tuple[ToolCallTraceDTO, UUID]:
+        """Atomically transition a PENDING tool call to APPROVED or REJECTED."""
+        ...
+
+    async def update_run_resumed(
+        self,
+        *,
+        run_id: UUID,
+        status: AgentRunStatus,
+        answer: AnswerPayload,
+        latency_ms: int,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+        new_steps: Sequence[StepRecord],
+        citation_records: Sequence[dict[str, object]],
+        updated_tool_call: ToolCallRecord | None = None,
+    ) -> None:
+        """Persist resumed execution state after tool approval/rejection."""
         ...
 
 
@@ -137,9 +177,11 @@ class SqlAlchemyAgentRepository:
         steps: Sequence[StepRecord],
         passages: Sequence[PassageRecord],
         citation_records: Sequence[dict[str, object]],
+        tool_calls: Sequence[ToolCallRecord] = (),
+        pending_tool_call: ToolCallRecord | None = None,
         error: str | None = None,
     ) -> None:
-        """Persist an agent run, steps, passages, citations, and optional messages."""
+        """Persist an agent run, steps, passages, citations, tool calls, and optional messages."""
         run = AgentRun(
             id=run_id,
             conversation_id=conversation_id,
@@ -188,15 +230,37 @@ class SqlAlchemyAgentRepository:
             )
 
         for rec in citation_records:
+            raw_chunk = rec.get("chunk_id")
+            raw_tool = rec.get("tool_call_id")
             self._session.add(
                 CitationRecord(
                     agent_run_id=run_id,
-                    chunk_id=UUID(str(rec["chunk_id"])),
+                    chunk_id=UUID(str(raw_chunk)) if raw_chunk is not None else None,
+                    tool_call_id=UUID(str(raw_tool)) if raw_tool is not None else None,
                     ordinal=int(str(rec["ordinal"])),
                     quote=str(rec["quote"]),
                     claim_text=str(rec.get("claim_text", "")),
                     validated=bool(rec["validated"]),
                     validation_method=str(rec["validation_method"]),
+                )
+            )
+
+        all_tool_records = list(tool_calls)
+        if pending_tool_call is not None:
+            all_tool_records.append(pending_tool_call)
+        for tc in all_tool_records:
+            self._session.add(
+                ToolCall(
+                    id=tc.id,
+                    agent_run_id=run_id,
+                    tool_name=tc.tool_name,
+                    args=tc.args,
+                    result=tc.result,
+                    consequential=tc.consequential,
+                    approval_status=tc.approval_status,
+                    decided_by=tc.decided_by,
+                    decided_at=datetime.now(tz=UTC) if tc.decided_by else None,
+                    error=tc.error,
                 )
             )
 
@@ -228,7 +292,7 @@ class SqlAlchemyAgentRepository:
         return _to_run_detail(row)
 
     async def get_run_trace(self, run_id: UUID) -> AgentRunTraceResponse | None:
-        """Fetch an agent run with ordered steps, retrieved passages, and citations."""
+        """Fetch an agent run with ordered steps, passages, citations, and tool calls."""
         stmt = (
             select(AgentRun)
             .where(AgentRun.id == run_id)
@@ -236,6 +300,7 @@ class SqlAlchemyAgentRepository:
                 selectinload(AgentRun.steps),
                 selectinload(AgentRun.passages),
                 selectinload(AgentRun.citations),
+                selectinload(AgentRun.tool_calls),
             )
         )
         row = await self._session.scalar(stmt)
@@ -273,6 +338,7 @@ class SqlAlchemyAgentRepository:
             citations=tuple(
                 CitationTraceDTO(
                     chunk_id=c.chunk_id,
+                    tool_call_id=c.tool_call_id,
                     ordinal=c.ordinal,
                     quote=c.quote,
                     claim_text=c.claim_text,
@@ -281,4 +347,176 @@ class SqlAlchemyAgentRepository:
                 )
                 for c in ordered_citations
             ),
+            tool_calls=tuple(
+                ToolCallTraceDTO(
+                    id=tc.id,
+                    tool_name=tc.tool_name,
+                    args=dict(tc.args),
+                    result=dict(tc.result) if tc.result is not None else None,
+                    consequential=tc.consequential,
+                    approval_status=tc.approval_status,
+                    decided_by=tc.decided_by,
+                    decided_at=tc.decided_at,
+                    error=tc.error,
+                )
+                for tc in row.tool_calls
+            ),
         )
+
+    async def get_tool_call(self, tool_call_id: UUID) -> tuple[ToolCallTraceDTO, UUID] | None:
+        """Fetch `(ToolCallTraceDTO, agent_run_id)` by `tool_call_id`."""
+        row = await self._session.scalar(select(ToolCall).where(ToolCall.id == tool_call_id))
+        if row is None:
+            return None
+        dto = ToolCallTraceDTO(
+            id=row.id,
+            tool_name=row.tool_name,
+            args=dict(row.args),
+            result=dict(row.result) if row.result is not None else None,
+            consequential=row.consequential,
+            approval_status=row.approval_status,
+            decided_by=row.decided_by,
+            decided_at=row.decided_at,
+            error=row.error,
+        )
+        return dto, row.agent_run_id
+
+    async def record_approval_decision(
+        self,
+        tool_call_id: UUID,
+        *,
+        approved: bool,
+        decided_by: str,
+        decided_at: datetime,
+    ) -> tuple[ToolCallTraceDTO, UUID]:
+        """Atomically transition a PENDING tool call to APPROVED or REJECTED."""
+        row = await self._session.scalar(select(ToolCall).where(ToolCall.id == tool_call_id))
+        if row is None:
+            raise NotFoundError(f"Tool call '{tool_call_id}' not found.")
+        if row.approval_status != ApprovalStatus.PENDING:
+            raise ConflictError(
+                f"Tool call '{tool_call_id}' is '{row.approval_status.value}', expected 'pending'."
+            )
+        row.approval_status = ApprovalStatus.APPROVED if approved else ApprovalStatus.REJECTED
+        row.decided_by = decided_by
+        row.decided_at = decided_at
+        await self._session.flush()
+        dto = ToolCallTraceDTO(
+            id=row.id,
+            tool_name=row.tool_name,
+            args=dict(row.args),
+            result=dict(row.result) if row.result is not None else None,
+            consequential=row.consequential,
+            approval_status=row.approval_status,
+            decided_by=row.decided_by,
+            decided_at=row.decided_at,
+            error=row.error,
+        )
+        return dto, row.agent_run_id
+
+    async def update_run_resumed(
+        self,
+        *,
+        run_id: UUID,
+        status: AgentRunStatus,
+        answer: AnswerPayload,
+        latency_ms: int,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+        new_steps: Sequence[StepRecord],
+        citation_records: Sequence[dict[str, object]],
+        updated_tool_call: ToolCallRecord | None = None,
+    ) -> None:
+        """Persist resumed execution state after tool approval/rejection."""
+        run = await self._session.scalar(select(AgentRun).where(AgentRun.id == run_id))
+        if run is None:
+            raise NotFoundError(f"Agent run '{run_id}' not found.")
+        run.status = status
+        run.answer = answer.model_dump(mode="json")
+        run.latency_ms = latency_ms
+        run.input_tokens = input_tokens
+        run.output_tokens = output_tokens
+        run.cost_usd = Decimal(str(round(cost_usd, 6)))
+
+        if updated_tool_call is not None:
+            tc_row = await self._session.scalar(
+                select(ToolCall).where(ToolCall.id == updated_tool_call.id)
+            )
+            if tc_row is not None:
+                tc_row.result = updated_tool_call.result
+                tc_row.error = updated_tool_call.error
+
+        for step in new_steps:
+            self._session.add(
+                AgentStep(
+                    agent_run_id=run_id,
+                    ordinal=step.ordinal,
+                    node=step.node,
+                    input=step.input,
+                    output=step.output,
+                    latency_ms=step.latency_ms,
+                    error=step.error,
+                )
+            )
+
+        for rec in citation_records:
+            raw_chunk = rec.get("chunk_id")
+            raw_tool = rec.get("tool_call_id")
+            self._session.add(
+                CitationRecord(
+                    agent_run_id=run_id,
+                    chunk_id=UUID(str(raw_chunk)) if raw_chunk is not None else None,
+                    tool_call_id=UUID(str(raw_tool)) if raw_tool is not None else None,
+                    ordinal=int(str(rec["ordinal"])),
+                    quote=str(rec["quote"]),
+                    claim_text=str(rec.get("claim_text", "")),
+                    validated=bool(rec["validated"]),
+                    validation_method=str(rec["validation_method"]),
+                )
+            )
+        await self._session.flush()
+
+
+class PostgresDocLookupProvider:
+    """Read-only `DocLookupProvider` querying `documents` and `chunks` in Postgres."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def lookup(
+        self,
+        *,
+        document_title: str | None = None,
+        section_prefix: str | None = None,
+        limit: int = 3,
+    ) -> Sequence[DocLookupMatch]:
+        """Return matching document sections ordered by document and chunk index."""
+        stmt = (
+            select(Chunk, Document)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(Chunk.is_duplicate_of.is_(None))
+        )
+        if document_title is not None:
+            stmt = stmt.where(Document.title.ilike(f"%{document_title}%"))
+        stmt = stmt.order_by(Document.title, Chunk.chunk_index).limit(max(limit * 4, limit))
+        rows = (await self._session.execute(stmt)).all()
+
+        matches: list[DocLookupMatch] = []
+        for chunk, doc in rows:
+            if section_prefix is not None:
+                joined = " > ".join(chunk.section_path).lower()
+                if section_prefix.lower() not in joined:
+                    continue
+            matches.append(
+                DocLookupMatch(
+                    document_id=str(doc.id),
+                    title=doc.title,
+                    source_uri=doc.source_uri,
+                    section_path=tuple(chunk.section_path),
+                    snippet=chunk.text[:240],
+                )
+            )
+            if len(matches) >= limit:
+                break
+        return matches
