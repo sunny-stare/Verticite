@@ -1,4 +1,4 @@
-"""Integration tests for M3 dense indexing, Qdrant filtering, /retrieve, and rebuild."""
+"""Integration tests for dense indexing, Qdrant filtering, `/retrieve`, and rebuild."""
 
 from __future__ import annotations
 

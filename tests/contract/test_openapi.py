@@ -1,4 +1,4 @@
-"""OpenAPI contract tests for M1/M2 endpoints and schemas."""
+"""OpenAPI contract tests for v1 endpoints and schemas."""
 
 from __future__ import annotations
 

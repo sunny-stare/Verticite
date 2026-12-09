@@ -1,4 +1,4 @@
-"""Integration tests for M2 ingestion pipeline against real PostgreSQL 16."""
+"""Integration tests for ingestion pipeline against real PostgreSQL 16."""
 
 from __future__ import annotations
 

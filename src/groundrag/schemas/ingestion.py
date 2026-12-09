@@ -1,4 +1,4 @@
-"""Pydantic schemas and internal DTOs for M2 ingestion and provenance."""
+"""Pydantic schemas and internal DTOs for ingestion and provenance."""
 
 from datetime import date, datetime
 from enum import StrEnum

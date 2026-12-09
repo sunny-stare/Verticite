@@ -1,4 +1,4 @@
-"""Unit tests for M7 faithfulness, citation metrics, answer correctness, and EvalRunner."""
+"""Unit tests for faithfulness, citation metrics, answer correctness, and EvalRunner."""
 
 from __future__ import annotations
 

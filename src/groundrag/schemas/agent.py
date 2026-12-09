@@ -1,4 +1,4 @@
-"""Pydantic schemas for M6 LangGraph agent, `/query`, `/runs`, and structured LLM outputs."""
+"""Pydantic schemas for the LangGraph agent, `/query`, `/runs`, and structured LLM outputs."""
 
 import re
 from datetime import datetime

@@ -1,4 +1,4 @@
-"""Integration test for M7 consequential tool approval & restart safety on Postgres + Qdrant."""
+"""Integration test for consequential tool approval & restart safety on Postgres + Qdrant."""
 
 from __future__ import annotations
 

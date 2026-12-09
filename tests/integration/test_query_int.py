@@ -1,4 +1,4 @@
-"""Integration tests for M6 `/query`, `/runs/{id}`, and DB trace persistence."""
+"""Integration tests for `/query`, `/runs/{id}`, and DB trace persistence."""
 
 from __future__ import annotations
 

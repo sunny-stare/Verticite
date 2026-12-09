@@ -1,4 +1,4 @@
-"""Unit tests for M7 tool branch, approval interrupt/restart, policy cap, and Langfuse tracer."""
+"""Unit tests for tool branch, approval interrupt/restart, policy cap, and Langfuse tracer."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Unit tests for M3 filters, QdrantVectorStore, DenseRetriever, Indexing & Retrieval services."""
+"""Unit tests for filters, QdrantVectorStore, DenseRetriever, Indexing & Retrieval services."""
 
 from __future__ import annotations
 
