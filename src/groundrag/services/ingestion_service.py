@@ -1,4 +1,4 @@
-"""Ingestion orchestration service for M2 (parse, chunk, dedupe, provenance)."""
+"""Ingestion orchestration service (parse, chunk, dedupe, provenance)."""
 
 from __future__ import annotations
 

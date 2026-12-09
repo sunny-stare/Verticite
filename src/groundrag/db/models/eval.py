@@ -1,4 +1,4 @@
-"""PostgreSQL ORM models for M4 evaluation datasets, questions, runs, and results."""
+"""PostgreSQL ORM models for evaluation datasets, questions, runs, and results."""
 
 from __future__ import annotations
 

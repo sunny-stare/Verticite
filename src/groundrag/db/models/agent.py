@@ -1,4 +1,4 @@
-"""PostgreSQL ORM models for M6 conversations, messages, agent runs, and traces."""
+"""PostgreSQL ORM models for conversations, messages, agent runs, and traces."""
 
 from datetime import UTC, datetime
 from decimal import Decimal

@@ -1,4 +1,4 @@
-"""Pydantic schemas and DTOs for M3 embeddings, indexing, and retrieval."""
+"""Pydantic schemas and DTOs for embeddings, indexing, and retrieval."""
 
 from datetime import date, datetime
 from enum import StrEnum

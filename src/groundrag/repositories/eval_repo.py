@@ -1,4 +1,4 @@
-"""Repository protocol and SQLAlchemy async implementation for M4 evaluation runs."""
+"""Repository protocol and SQLAlchemy async implementation for evaluation runs."""
 
 from __future__ import annotations
 

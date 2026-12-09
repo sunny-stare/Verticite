@@ -1,4 +1,4 @@
-"""Unit tests for M2 ingestion, document, and chunk HTTP endpoints."""
+"""Unit tests for ingestion, document, and chunk HTTP endpoints."""
 
 from __future__ import annotations
 

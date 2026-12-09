@@ -1,4 +1,4 @@
-"""Unit tests for M4 dataset loader, span-overlap relevance, metrics, and frozen 1.0.0 dataset."""
+"""Unit tests for dataset loader, span-overlap relevance, metrics, and frozen 1.0.0 dataset."""
 
 from __future__ import annotations
 

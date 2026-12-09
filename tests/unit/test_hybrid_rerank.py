@@ -1,4 +1,4 @@
-"""Unit tests for M5 sparse embeddings, RRF fusion, CrossEncoder/Fake reranking, and reporting."""
+"""Unit tests for sparse embeddings, RRF fusion, CrossEncoder/Fake reranking, and reporting."""
 
 from __future__ import annotations
 

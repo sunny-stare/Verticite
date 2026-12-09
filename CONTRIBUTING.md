@@ -1,6 +1,6 @@
 # Contributing
 
-1. Read `AGENTS.md`, `ARCHITECTURE.md`, `PLAN.md`, `DEVELOPMENT.md`.
-2. Branch from `main`: `feat/m<n>-<slug>`; use Conventional Commits.
-3. `make check` must pass before opening a PR; fill in the PR template.
-4. One milestone task per PR (<= ~400 lines, <= ~15 files).
+1. Read `ARCHITECTURE.md` and `DEVELOPMENT.md`.
+2. Branch from `main` and open a pull request with concise, descriptive commits.
+3. Ensure `make check` (`ruff`, `mypy --strict`, `lint-imports`, `pytest`) passes before opening a PR.
+4. Update `ARCHITECTURE.md` and OpenAPI contract tests if API schemas or routes change.

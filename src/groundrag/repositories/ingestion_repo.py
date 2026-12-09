@@ -1,4 +1,4 @@
-"""Repository protocol and SQLAlchemy async implementation for M2 ingestion."""
+"""Repository protocol and SQLAlchemy async implementation for ingestion."""
 
 from __future__ import annotations
 
