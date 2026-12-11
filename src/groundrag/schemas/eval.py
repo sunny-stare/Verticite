@@ -94,6 +94,8 @@ class EvalExperimentConfig(BaseModel):
     k_prefetch: int = Field(default=30, ge=1, le=200)
     k_values: tuple[int, ...] = (1, 3, 5, 10)
     overlap_threshold: float = Field(default=0.5, gt=0.0, le=1.0)
+    min_score_threshold: float = Field(default=0.0, ge=0.0)
+    min_chunks_for_evidence: int = Field(default=1, ge=1, le=10)
     bootstrap_resamples: int = Field(default=500, ge=50, le=5000)
     seed: int = 42
 
