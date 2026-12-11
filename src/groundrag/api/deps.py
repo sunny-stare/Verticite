@@ -16,6 +16,7 @@ from groundrag.repositories.agent_repo import (
     PostgresDocLookupProvider,
     SqlAlchemyAgentRepository,
 )
+from groundrag.repositories.eval_repo import SqlAlchemyEvalRepository
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
 from groundrag.retrieval.base import VectorStore
@@ -23,6 +24,7 @@ from groundrag.retrieval.dense import DenseRetriever
 from groundrag.retrieval.hybrid import HybridRetriever
 from groundrag.retrieval.rerank import Reranker
 from groundrag.services.approval_service import ApprovalService
+from groundrag.services.eval_service import EvalService
 from groundrag.services.indexing_service import IndexingService
 from groundrag.services.ingestion_service import IngestionService
 from groundrag.services.query_service import QueryService
@@ -207,6 +209,70 @@ class IngestionTaskContext:
 def get_llm_client(request: Request) -> LLMClient:
     """Return configured LLMClient instance from app state."""
     return cast("LLMClient", request.app.state.llm_client)
+
+
+def get_judge_llm_client(request: Request) -> LLMClient:
+    """Return configured judge LLMClient instance from app state."""
+    return cast("LLMClient", request.app.state.judge_client)
+
+
+def get_eval_service(
+    session: Annotated["AsyncSession", Depends(get_db_session)],
+) -> EvalService:
+    """Construct an EvalService backed by PostgreSQL."""
+    return EvalService(SqlAlchemyEvalRepository(session))
+
+
+class EvalTaskContext:
+    """Groups request-scoped eval service, session, and background runner deps."""
+
+    def __init__(
+        self,
+        *,
+        service: EvalService,
+        session: "AsyncSession",
+        session_factory: "async_sessionmaker[AsyncSession]",
+        settings: "Settings",
+        embedder: Embedder,
+        sparse_embedder: SparseEmbedder | None,
+        reranker: Reranker | None,
+        vector_store: VectorStore,
+        llm_client: LLMClient,
+        judge_client: LLMClient,
+        run_tracer: RunTracer,
+    ) -> None:
+        self.service = service
+        self.session = session
+        self.session_factory = session_factory
+        self.settings = settings
+        self.embedder = embedder
+        self.sparse_embedder = sparse_embedder
+        self.reranker = reranker
+        self.vector_store = vector_store
+        self.llm_client = llm_client
+        self.judge_client = judge_client
+        self.run_tracer = run_tracer
+
+
+def get_eval_task_context(
+    request: Request,
+    service: Annotated[EvalService, Depends(get_eval_service)],
+    session: Annotated["AsyncSession", Depends(get_db_session)],
+) -> EvalTaskContext:
+    """Bundle dependencies needed to enqueue and execute background evaluation runs."""
+    return EvalTaskContext(
+        service=service,
+        session=session,
+        session_factory=get_session_factory(request),
+        settings=get_settings(request),
+        embedder=get_embedder(request),
+        sparse_embedder=get_sparse_embedder(request),
+        reranker=get_reranker(request),
+        vector_store=get_vector_store(request),
+        llm_client=get_llm_client(request),
+        judge_client=get_judge_llm_client(request),
+        run_tracer=get_run_tracer(request),
+    )
 
 
 def get_run_tracer(request: Request) -> RunTracer:

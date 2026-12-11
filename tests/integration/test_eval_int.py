@@ -95,6 +95,13 @@ async def test_eval_runner_persists_run_and_results_in_postgres() -> None:
                 )
                 await session.commit()
 
+                fetched = await eval_repo.get_eval_run(summary.run_id)
+                assert fetched is not None
+                assert fetched.run_id == summary.run_id
+                assert fetched.status == EvalRunStatus.COMPLETED
+                assert fetched.metrics is not None
+                assert fetched.metrics.question_count == 10
+
                 run_cnt = int(
                     (await session.execute(text("SELECT count(*) FROM eval_runs"))).scalar_one()
                 )
