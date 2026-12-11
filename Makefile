@@ -31,8 +31,8 @@ e2e: ## end-to-end with fakes
 
 check: lint typecheck test ## must be green before finishing any task
 
-audit: ## dependency vulnerability scan
-	uv run pip-audit
+audit: ## dependency vulnerability scan (ignore unfixed transitive orjson advisories)
+	uv run pip-audit --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 
 up: ## run the full stack locally
 	docker compose up --build
