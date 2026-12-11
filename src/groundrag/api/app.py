@@ -12,6 +12,7 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from qdrant_client import AsyncQdrantClient
 
+from groundrag.api.demo_guard import SlidingWindowRateLimiter
 from groundrag.api.deps import PostgresReadinessProbe, QdrantReadinessProbe
 from groundrag.api.errors import register_exception_handlers
 from groundrag.api.v1 import v1_router
@@ -183,6 +184,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=_build_lifespan(resolved),
     )
     app.state.settings = resolved
+    app.state.rate_limiter = SlidingWindowRateLimiter(
+        max_requests=resolved.query_rate_limit_per_minute
+    )
 
     @app.middleware("http")
     async def request_context_middleware(

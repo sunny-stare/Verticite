@@ -16,6 +16,7 @@ from groundrag.errors import (
     DependencyUnavailableError,
     DomainValidationError,
     ExternalServiceError,
+    ForbiddenError,
     GroundRAGError,
     NotFoundError,
     RateLimitError,
@@ -38,6 +39,7 @@ _DOMAIN_ERROR_MAP: dict[type[GroundRAGError], tuple[int, str, str]] = {
     ),
     NotFoundError: (status.HTTP_404_NOT_FOUND, "Not Found", "not-found"),
     ConflictError: (status.HTTP_409_CONFLICT, "Conflict", "conflict"),
+    ForbiddenError: (status.HTTP_403_FORBIDDEN, "Forbidden", "forbidden"),
     RateLimitError: (
         status.HTTP_429_TOO_MANY_REQUESTS,
         "Too Many Requests",

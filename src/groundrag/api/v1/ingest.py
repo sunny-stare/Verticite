@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 
+from groundrag.api.demo_guard import require_writable
 from groundrag.api.deps import (
     IngestionTaskContext,
     get_ingestion_service,
@@ -72,7 +73,12 @@ async def _run_background_ingestion(
             raise
 
 
-@router.post("", status_code=status.HTTP_202_ACCEPTED, response_model=IngestAcceptedResponse)
+@router.post(
+    "",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=IngestAcceptedResponse,
+    dependencies=[Depends(require_writable)],
+)
 async def start_ingestion(
     body: IngestRequest,
     background_tasks: BackgroundTasks,

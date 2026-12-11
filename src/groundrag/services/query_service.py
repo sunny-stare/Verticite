@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
@@ -233,3 +234,9 @@ class QueryService:
         if trace is None:
             raise NotFoundError(f"Agent run '{run_id}' not found.")
         return trace
+
+    async def get_daily_spend_usd(self) -> float:
+        """Return total recorded USD spend since UTC midnight."""
+        now = datetime.now(tz=UTC)
+        since = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        return await self._agent_repo.get_daily_spend_usd(since)
