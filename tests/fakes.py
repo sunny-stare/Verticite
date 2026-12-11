@@ -1022,3 +1022,6 @@ class InMemoryAgentRepository:
                 "tool_calls": tuple(tcs),
             }
         )
+
+    async def get_daily_spend_usd(self, since: datetime) -> float:
+        return sum(run.cost_usd for run in self.runs.values() if run.created_at >= since)

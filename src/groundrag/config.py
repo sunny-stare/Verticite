@@ -80,7 +80,11 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
     langfuse_base_url: str = "https://cloud.langfuse.com"
+    demo_read_only: bool = False
     query_daily_budget_usd: float = Field(default=2.0, ge=0.0)
+    query_rate_limit_per_minute: int = Field(default=30, ge=0)
+    query_max_length: int = Field(default=2000, ge=1, le=10000)
+    query_max_top_k: int = Field(default=20, ge=1, le=50)
     health_check_timeout_s: float = Field(default=2.0, gt=0.0, le=30.0)
 
     @field_validator("log_level", mode="before")

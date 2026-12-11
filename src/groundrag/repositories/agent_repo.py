@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from groundrag.db.models.agent import (
@@ -117,6 +117,10 @@ class AgentRepository(Protocol):
         updated_tool_call: ToolCallRecord | None = None,
     ) -> None:
         """Persist resumed execution state after tool approval/rejection."""
+        ...
+
+    async def get_daily_spend_usd(self, since: datetime) -> float:
+        """Return total recorded `cost_usd` across agent runs created at or after `since`."""
         ...
 
 
@@ -476,6 +480,14 @@ class SqlAlchemyAgentRepository:
                 )
             )
         await self._session.flush()
+
+    async def get_daily_spend_usd(self, since: datetime) -> float:
+        """Return total recorded `cost_usd` across agent runs created at or after `since`."""
+        stmt = select(func.coalesce(func.sum(AgentRun.cost_usd), 0)).where(
+            AgentRun.created_at >= since
+        )
+        total = (await self._session.execute(stmt)).scalar_one()
+        return float(total)
 
 
 class PostgresDocLookupProvider:

@@ -54,6 +54,13 @@ class RateLimitError(GroundRAGError):
         super().__init__(message, code=code)
 
 
+class ForbiddenError(GroundRAGError):
+    """Raised when an operation is forbidden (e.g. DEMO_READ_ONLY mode)."""
+
+    def __init__(self, message: str, *, code: str = "forbidden") -> None:
+        super().__init__(message, code=code)
+
+
 class DependencyUnavailableError(GroundRAGError):
     """Raised when a required backing service (Postgres, Qdrant, etc.) is down."""
 
