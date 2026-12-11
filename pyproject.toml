@@ -1,6 +1,6 @@
 [project]
 name = "agentic-rag-assistant"
-version = "0.1.0"
+version = "1.0.0"
 description = "Grounded, cited answers over a curated corpus with a LangGraph agent and a built-in evaluation harness."
 readme = "README.md"
 requires-python = ">=3.12"
