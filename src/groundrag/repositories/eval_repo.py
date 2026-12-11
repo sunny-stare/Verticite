@@ -12,6 +12,7 @@ from groundrag.db.models.ingestion import Chunk, Document
 from groundrag.schemas.eval import (
     EvalAggregateMetrics,
     EvalResultRecord,
+    EvalRunDetailResponse,
     EvalRunStatus,
     EvalRunSummary,
     LoadedEvalDataset,
@@ -69,6 +70,14 @@ class EvalRepository(Protocol):
         finished_at: datetime,
     ) -> None:
         """Update EvalRun with aggregate metrics and terminal status."""
+        ...
+
+    async def fail_eval_run(self, eval_run_id: UUID, *, finished_at: datetime) -> None:
+        """Mark an EvalRun as FAILED."""
+        ...
+
+    async def get_eval_run(self, eval_run_id: UUID) -> EvalRunDetailResponse | None:
+        """Return a single eval run by ID paired with dataset metadata, or None."""
         ...
 
     async def list_completed_runs(
@@ -220,6 +229,46 @@ class SqlAlchemyEvalRepository:
         )
         await self._session.execute(stmt)
         await self._session.flush()
+
+    async def fail_eval_run(self, eval_run_id: UUID, *, finished_at: datetime) -> None:
+        """Mark an EvalRun as FAILED."""
+        stmt = (
+            update(EvalRun)
+            .where(EvalRun.id == eval_run_id)
+            .values(status=EvalRunStatus.FAILED, finished_at=finished_at)
+        )
+        await self._session.execute(stmt)
+        await self._session.flush()
+
+    async def get_eval_run(self, eval_run_id: UUID) -> EvalRunDetailResponse | None:
+        """Return a single eval run by ID paired with dataset metadata, or None."""
+        stmt = (
+            select(EvalRun, EvalDataset.name, EvalDataset.version)
+            .join(EvalDataset, EvalRun.dataset_id == EvalDataset.id)
+            .where(EvalRun.id == eval_run_id)
+        )
+        row = (await self._session.execute(stmt)).one_or_none()
+        if row is None:
+            return None
+        run, ds_name, ds_ver = row
+        metrics = (
+            EvalAggregateMetrics.model_validate(run.metrics)
+            if run.status == EvalRunStatus.COMPLETED and run.metrics
+            else None
+        )
+        return EvalRunDetailResponse(
+            run_id=run.id,
+            dataset_id=run.dataset_id,
+            experiment_name=run.experiment_name,
+            dataset_name=ds_name,
+            dataset_version=ds_ver,
+            git_sha=run.git_sha,
+            status=run.status,
+            config=dict(run.config),
+            metrics=metrics,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+        )
 
     async def list_completed_runs(
         self,

@@ -40,6 +40,7 @@ from groundrag.schemas.retrieval import RetrievalFilters, RetrieveRequest
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from uuid import UUID
 
     from groundrag.llm.base import LLMClient, LLMParams
     from groundrag.services.query_service import QueryService
@@ -91,22 +92,27 @@ class EvalRunner:
         config: EvalExperimentConfig,
         *,
         collection_name: str | None = None,
+        run_id: UUID | None = None,
+        dataset_id: UUID | None = None,
+        qid_map: dict[str, UUID] | None = None,
     ) -> EvalRunSummary:
         """Run retrieval-only evaluation across all dataset questions and persist metrics."""
         started_at = self._clock()
         git_sha = self._git_sha_provider()
-        dataset_id, qid_map = await self._repo.upsert_dataset(dataset)
+        if dataset_id is None or qid_map is None:
+            dataset_id, qid_map = await self._repo.upsert_dataset(dataset)
         run_config: dict[str, object] = {
             **config.model_dump(mode="json"),
             "dataset_content_hash": dataset.content_hash,
         }
-        run_id = await self._repo.create_eval_run(
-            dataset_id=dataset_id,
-            experiment_name=config.experiment_name,
-            config=run_config,
-            git_sha=git_sha,
-            started_at=started_at,
-        )
+        if run_id is None:
+            run_id = await self._repo.create_eval_run(
+                dataset_id=dataset_id,
+                experiment_name=config.experiment_name,
+                config=run_config,
+                git_sha=git_sha,
+                started_at=started_at,
+            )
 
         results: list[EvalResultRecord] = []
         max_k = max(config.k_values) if config.k_values else config.top_k
@@ -193,23 +199,28 @@ class EvalRunner:
         judge_llm: LLMClient,
         judge_params: LLMParams | None = None,
         collection_name: str | None = None,
+        run_id: UUID | None = None,
+        dataset_id: UUID | None = None,
+        qid_map: dict[str, UUID] | None = None,
     ) -> EvalRunSummary:
         """Run full-pipeline agent + answer-quality evaluation."""
         started_at = self._clock()
         git_sha = self._git_sha_provider()
-        dataset_id, qid_map = await self._repo.upsert_dataset(dataset)
+        if dataset_id is None or qid_map is None:
+            dataset_id, qid_map = await self._repo.upsert_dataset(dataset)
         run_config: dict[str, object] = {
             **config.model_dump(mode="json"),
             "dataset_content_hash": dataset.content_hash,
             "mode": "full_pipeline",
         }
-        run_id = await self._repo.create_eval_run(
-            dataset_id=dataset_id,
-            experiment_name=config.experiment_name,
-            config=run_config,
-            git_sha=git_sha,
-            started_at=started_at,
-        )
+        if run_id is None:
+            run_id = await self._repo.create_eval_run(
+                dataset_id=dataset_id,
+                experiment_name=config.experiment_name,
+                config=run_config,
+                git_sha=git_sha,
+                started_at=started_at,
+            )
 
         results: list[EvalResultRecord] = []
         max_k = max(config.k_values) if config.k_values else config.top_k

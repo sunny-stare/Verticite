@@ -26,6 +26,7 @@ from groundrag.schemas.agent import (
 from groundrag.schemas.eval import (
     EvalAggregateMetrics,
     EvalResultRecord,
+    EvalRunDetailResponse,
     EvalRunStatus,
     LoadedEvalDataset,
     StoredEvalRunRow,
@@ -704,6 +705,41 @@ class InMemoryEvalRepository:
         self.runs[eval_run_id]["status"] = status
         self.runs[eval_run_id]["metrics"] = metrics
         self.runs[eval_run_id]["finished_at"] = finished_at
+
+    async def fail_eval_run(self, eval_run_id: UUID, *, finished_at: datetime) -> None:
+        self.runs[eval_run_id]["status"] = EvalRunStatus.FAILED
+        self.runs[eval_run_id]["finished_at"] = finished_at
+
+    async def get_eval_run(self, eval_run_id: UUID) -> EvalRunDetailResponse | None:
+        data = self.runs.get(eval_run_id)
+        if data is None:
+            return None
+        ds_id = data["dataset_id"]
+        if not isinstance(ds_id, UUID):
+            return None
+        ds_lookup = {did: (name, ver) for (name, ver), (did, _) in self.datasets.items()}
+        if ds_id not in ds_lookup:
+            return None
+        ds_name, ds_ver = ds_lookup[ds_id]
+        raw_metrics = data.get("metrics")
+        metrics = raw_metrics if isinstance(raw_metrics, EvalAggregateMetrics) else None
+        raw_status = data["status"]
+        status = (
+            raw_status if isinstance(raw_status, EvalRunStatus) else EvalRunStatus(str(raw_status))
+        )
+        return EvalRunDetailResponse(
+            run_id=eval_run_id,
+            dataset_id=ds_id,
+            experiment_name=str(data["experiment_name"]),
+            dataset_name=ds_name,
+            dataset_version=ds_ver,
+            git_sha=str(data["git_sha"]),
+            status=status,
+            config=dict(data["config"]) if isinstance(data["config"], dict) else {},
+            metrics=metrics,
+            started_at=cast("datetime", data["started_at"]),
+            finished_at=cast("datetime | None", data.get("finished_at")),
+        )
 
     async def list_completed_runs(
         self,

@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
 
+    from pydantic import SecretStr
+
     from groundrag.llm.base import LLMClient
 
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -52,6 +54,27 @@ def _build_run_tracer(settings: Settings) -> RunTracer:
             base_url=settings.langfuse_base_url,
         )
     return NoopTracer()
+
+
+def _build_configured_llm(
+    provider: LLMProvider,
+    *,
+    base_url: str,
+    api_key: SecretStr,
+    model: str,
+    fallback_name: str,
+    allow_unconfigured_fake: bool,
+) -> LLMClient:
+    if provider == LLMProvider.FAKE or (
+        allow_unconfigured_fake and not api_key.get_secret_value() and not base_url
+    ):
+        return FakeLLM(model_name=model or fallback_name)
+    return build_llm_client(
+        provider,
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+    )
 
 
 def _build_lifespan(
@@ -91,20 +114,22 @@ def _build_lifespan(
                 else CrossEncoderReranker(settings.reranker_model)
             )
 
-        llm_client: LLMClient
-        if settings.llm_provider == LLMProvider.FAKE or (
-            settings.environment == Environment.TEST
-            and not settings.llm_api_key.get_secret_value()
-            and not settings.llm_base_url
-        ):
-            llm_client = FakeLLM(model_name=settings.llm_model or "fake-llm")
-        else:
-            llm_client = build_llm_client(
-                settings.llm_provider,
-                base_url=settings.llm_base_url,
-                api_key=settings.llm_api_key,
-                model=settings.llm_model,
-            )
+        llm_client = _build_configured_llm(
+            settings.llm_provider,
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
+            model=settings.llm_model,
+            fallback_name="fake-llm",
+            allow_unconfigured_fake=settings.environment == Environment.TEST,
+        )
+        judge_client = _build_configured_llm(
+            settings.judge_provider,
+            base_url=settings.judge_base_url,
+            api_key=settings.judge_api_key,
+            model=settings.judge_model,
+            fallback_name="fake-judge",
+            allow_unconfigured_fake=True,
+        )
 
         run_tracer = _build_run_tracer(settings)
 
@@ -117,6 +142,7 @@ def _build_lifespan(
         app.state.sparse_embedder = sparse_embedder
         app.state.reranker = reranker
         app.state.llm_client = llm_client
+        app.state.judge_client = judge_client
         app.state.run_tracer = run_tracer
         app.state.vector_store = QdrantVectorStore(qdrant_client)
         app.state.postgres_probe = PostgresReadinessProbe(
@@ -136,6 +162,9 @@ def _build_lifespan(
             aclose = getattr(llm_client, "aclose", None)
             if callable(aclose):
                 await aclose()
+            judge_close = getattr(judge_client, "aclose", None)
+            if callable(judge_close):
+                await judge_close()
             await qdrant_client.close()
             await qdrant_http.aclose()
             await engine.dispose()

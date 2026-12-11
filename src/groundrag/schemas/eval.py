@@ -200,3 +200,51 @@ class StoredEvalRunRow(BaseModel):
     metrics: EvalAggregateMetrics
     started_at: datetime
     finished_at: datetime | None = None
+
+
+EvalRunMode = Literal["retrieval", "full"]
+
+
+class CreateEvalRunRequest(BaseModel):
+    """Request payload for `POST /api/v1/evals/runs`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    experiment_path: str | None = Field(default=None, min_length=1)
+    config: EvalExperimentConfig | None = None
+    mode: EvalRunMode = "retrieval"
+    collection_name: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_source(self) -> Self:
+        if (self.experiment_path is None) == (self.config is None):
+            msg = "Provide exactly one of 'experiment_path' or 'config'."
+            raise ValueError(msg)
+        return self
+
+
+class EvalRunAcceptedResponse(BaseModel):
+    """Response payload for `POST /api/v1/evals/runs` (202 Accepted)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: UUID
+    status: EvalRunStatus = EvalRunStatus.RUNNING
+
+
+class EvalRunDetailResponse(BaseModel):
+    """Response payload for `GET /api/v1/evals/runs/{run_id}`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: UUID
+    dataset_id: UUID
+    experiment_name: str
+    dataset_name: str
+    dataset_version: str
+    git_sha: str
+    status: EvalRunStatus
+    config: dict[str, object]
+    metrics: EvalAggregateMetrics | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
