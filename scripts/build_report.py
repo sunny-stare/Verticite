@@ -17,6 +17,7 @@ from groundrag.config import Settings  # noqa: E402
 from groundrag.db.session import create_engine, create_session_factory  # noqa: E402
 from groundrag.evaluation.report import (  # noqa: E402
     EvalReportRow,
+    render_answer_markdown_table,
     render_csv,
     render_markdown_table,
     row_from_stored_run,
@@ -117,6 +118,12 @@ def main(
     )
     rows = build_report_rows(runs, latest_per_experiment=True)
     md = render_markdown_table(rows)
+    if any(r.faithfulness is not None or r.answer_correctness is not None for r in rows):
+        md = (
+            md
+            + "\n## Answer Quality, Citations, Abstention & Cost\n\n"
+            + render_answer_markdown_table(rows)
+        )
     if markdown_out is not None:
         markdown_out.parent.mkdir(parents=True, exist_ok=True)
         markdown_out.write_text(md, encoding="utf-8")

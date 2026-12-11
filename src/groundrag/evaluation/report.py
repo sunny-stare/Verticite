@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from groundrag.schemas.eval import EvalAggregateMetrics, StoredEvalRunRow
+    from groundrag.schemas.eval import BootstrapCI, EvalAggregateMetrics, StoredEvalRunRow
 
 
 class EvalReportRow(BaseModel):
@@ -37,6 +37,19 @@ class EvalReportRow(BaseModel):
     ndcg_at_10: float | None = None
     latency_p50_ms: float
     latency_p95_ms: float
+    mode: str = "retrieval"
+    mrr_ci: str | None = None
+    faithfulness: float | None = None
+    faithfulness_ci: str | None = None
+    citation_precision: float | None = None
+    citation_precision_ci: str | None = None
+    citation_coverage: float | None = None
+    citation_coverage_ci: str | None = None
+    answer_correctness: float | None = None
+    answer_correctness_ci: str | None = None
+    unanswerable_abstain_rate: float | None = None
+    false_abstain_rate: float | None = None
+    cost_per_query_usd: float | None = None
 
 
 def _metric_mean(
@@ -59,6 +72,12 @@ def _format_chunking(config: dict[str, object]) -> str:
     return f"{strategy}({size}/{overlap})"
 
 
+def _fmt_ci(ci: BootstrapCI | None) -> str | None:
+    if ci is None:
+        return None
+    return f"[{ci.ci_low:.3f}, {ci.ci_high:.3f}]"
+
+
 def row_from_stored_run(run: StoredEvalRunRow) -> EvalReportRow:
     """Convert a persisted `StoredEvalRunRow` into a flat report row."""
     cfg = run.config
@@ -66,6 +85,7 @@ def row_from_stored_run(run: StoredEvalRunRow) -> EvalReportRow:
     top_k = int(raw_top_k) if isinstance(raw_top_k, int | float) else 10
     sparse_val = cfg.get("sparse_model")
     sparse_model = str(sparse_val) if sparse_val else "-"
+    ans = run.metrics.answer_metrics
     return EvalReportRow(
         run_id=str(run.run_id),
         experiment_name=run.experiment_name,
@@ -85,6 +105,25 @@ def row_from_stored_run(run: StoredEvalRunRow) -> EvalReportRow:
         ndcg_at_10=_metric_mean(run.metrics, "ndcg_at_k", "10"),
         latency_p50_ms=float(run.metrics.latency_p50_ms),
         latency_p95_ms=float(run.metrics.latency_p95_ms),
+        mode=str(cfg.get("mode", "retrieval")),
+        mrr_ci=_fmt_ci(run.metrics.mrr),
+        faithfulness=float(ans.faithfulness.mean) if ans and ans.faithfulness else None,
+        faithfulness_ci=_fmt_ci(ans.faithfulness) if ans else None,
+        citation_precision=(
+            float(ans.citation_precision.mean) if ans and ans.citation_precision else None
+        ),
+        citation_precision_ci=_fmt_ci(ans.citation_precision) if ans else None,
+        citation_coverage=(
+            float(ans.citation_coverage.mean) if ans and ans.citation_coverage else None
+        ),
+        citation_coverage_ci=_fmt_ci(ans.citation_coverage) if ans else None,
+        answer_correctness=(
+            float(ans.answer_correctness.mean) if ans and ans.answer_correctness else None
+        ),
+        answer_correctness_ci=_fmt_ci(ans.answer_correctness) if ans else None,
+        unanswerable_abstain_rate=ans.unanswerable_abstain_rate if ans else None,
+        false_abstain_rate=ans.false_abstain_rate if ans else None,
+        cost_per_query_usd=ans.cost_per_query_usd if ans else None,
     )
 
 
@@ -108,6 +147,36 @@ def render_markdown_table(rows: Sequence[EvalReportRow]) -> str:
             f"{row.recall_at_1:.3f} | {row.recall_at_3:.3f} | {row.recall_at_5:.3f} | "
             f"{_fmt_opt(row.recall_at_10)} | {row.mrr:.3f} | {_fmt_opt(row.ndcg_at_10)} | "
             f"{row.latency_p50_ms:.1f} | {row.latency_p95_ms:.1f} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _fmt_mean_ci(mean: float | None, ci: str | None) -> str:
+    if mean is None:
+        return "-"
+    return f"{mean:.3f} {ci}" if ci else f"{mean:.3f}"
+
+
+def render_answer_markdown_table(rows: Sequence[EvalReportRow]) -> str:
+    """Render answer-quality, citation, abstention, latency, and cost comparison table."""
+    header = (
+        "| Experiment | Run ID | Git | Mode | Faithfulness (95% CI) | "
+        "Cit. Prec (95% CI) | Cit. Cov (95% CI) | Correctness (95% CI) | "
+        "Unans. Abstain | False Abstain | p95 (ms) | $/query |"
+    )
+    sep = "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"
+    lines = [header, sep]
+    for row in rows:
+        cost = f"${row.cost_per_query_usd:.4f}" if row.cost_per_query_usd is not None else "-"
+        lines.append(
+            f"| {row.experiment_name} | `{row.run_id[:8]}` | `{row.git_sha}` | {row.mode} | "
+            f"{_fmt_mean_ci(row.faithfulness, row.faithfulness_ci)} | "
+            f"{_fmt_mean_ci(row.citation_precision, row.citation_precision_ci)} | "
+            f"{_fmt_mean_ci(row.citation_coverage, row.citation_coverage_ci)} | "
+            f"{_fmt_mean_ci(row.answer_correctness, row.answer_correctness_ci)} | "
+            f"{_fmt_opt(row.unanswerable_abstain_rate)} | "
+            f"{_fmt_opt(row.false_abstain_rate)} | "
+            f"{row.latency_p95_ms:.1f} | {cost} |"
         )
     return "\n".join(lines) + "\n"
 
