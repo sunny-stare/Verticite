@@ -9,7 +9,7 @@ curl -s http://localhost:8000/api/v1/health/live
 # {"status":"ok"}
 
 curl -s http://localhost:8000/api/v1/health/ready
-# {"status":"ready","checks":{"postgres":"ok","qdrant":"ok"}}
+# {"status":"ok","checks":{"postgres":"ok","qdrant":"ok"}}
 ```
 
 ## 2. Ingest Corpus (`POST /api/v1/ingest`)
@@ -53,7 +53,7 @@ curl -s -X POST http://localhost:8000/api/v1/query \
   }'
 ```
 
-Response (`200 OK`):
+Illustrative response (`200 OK`):
 ```json
 {
   "run_id": "9b44a1c0-3b1e-4a7d-9b22-1c2d3e4f5a6b",
@@ -93,5 +93,6 @@ curl -s -X POST http://localhost:8000/api/v1/evals/runs \
   -d '{"experiment_path": "eval/experiments/hybrid_bge_small_bm25_400_50.yaml", "mode": "retrieval"}'
 # 202 Accepted: {"run_id": "...", "status": "running"}
 
-curl -s http://localhost:8000/api/v1/evals/runs/<run_id>
+read -r -p "Evaluation run ID: " run_id
+curl -s "http://localhost:8000/api/v1/evals/runs/$run_id"
 ```
