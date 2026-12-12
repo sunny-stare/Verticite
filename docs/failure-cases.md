@@ -1,6 +1,6 @@
 # Failure Cases & Root-Cause Analysis
 
-> Every case below is taken directly from persisted evaluation outputs in `eval/results/m5/` and `eval/results/m8/` over `pg16-docs` v1.0.0.
+Hybrid retrieval recovered evidence that dense search missed for queries containing `ANALYZE` and `ORDER BY`. One question about Serializable isolation still missed at five results. The agent runs also exposed a separate failure: the fake model accepted evidence for questions outside the corpus. The table connects each observation to its question and run. [Retrieval results](results/m5-retrieval-comparison.md) · [Agent results](results/m8-agent-comparison.md)
 
 ## Root-Cause Taxonomy
 

@@ -1,7 +1,6 @@
-# ARCHITECTURE — Agentic RAG Knowledge Assistant with Grounded Answers
+# Verticite architecture
 
-> Status: **v0.1 design baseline.** Source of truth for schema, API contracts, folder layout and tech
-> choices. Change it in the same PR as the code that diverges from it.
+GroundRAG is the Python engine behind Verticite. This document records its original design baseline. For the implemented request paths, see the [system and agent diagrams](docs/diagrams/architecture.md), [API schemas](src/groundrag/schemas), and [API contract tests](tests/contract/test_openapi.py).
 
 ## 1. Purpose and scope
 
@@ -13,7 +12,7 @@ A retrieval-augmented assistant over a **curated, narrow document corpus** that:
 5. calls **bounded tools** (calculator, structured document lookup) with validation and a human approval gate,
 6. records **traces** and ships an **evaluation harness** (retrieval, faithfulness, citation, correctness, latency, cost).
 
-**Default corpus (open decision D-01):** a subset of the *PostgreSQL 16 official documentation*
+**Reference corpus:** a subset of the *PostgreSQL 16 official documentation*
 (indexes, query planning, transactions/MVCC, replication) — permissive license, verifiable ground
 truth, stable structure. Swap by changing `corpora/<name>/corpus.yaml`; the code is domain-agnostic.
 

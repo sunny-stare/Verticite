@@ -1,6 +1,6 @@
-# DEVELOPMENT.md — Build, Run, and Deploy Guide
+# Developing and running Verticite
 
-Operational runbook for local setup, CI/CD, and production demo deployment. System design lives in `ARCHITECTURE.md`.
+To try the sample corpus, start with the [local walkthrough](README.md#run-the-api-locally). This guide covers contributor tooling, CI, and deployment configuration. Repository protection and deployment setup are maintainer tasks.
 
 ## 1. Stack & Tooling Choices
 
@@ -9,7 +9,7 @@ Operational runbook for local setup, CI/CD, and production demo deployment. Syst
 | Language / env | Python 3.12 + **uv** (`uv.lock` committed) | Fast, reproducible installs; single tool for venv and dependencies |
 | Quality gates | **ruff** + **mypy --strict** + pytest + import-linter | Enforced identically locally, in pre-commit, and in CI (`make check`) |
 | Git workflow | Trunk-based: short-lived feature branches → PR → squash merge to `main` | Clean linear history |
-| CI/CD | **GitHub Actions**: quality → integration → security → docker; image to **GHCR** on `v*.*.*` tags | Native container publishing and automated checks |
+| CI/CD | **GitHub Actions**: quality and security run in parallel, then integration and Docker run after quality passes; image to **GHCR** on `v*.*.*` tags | Native container publishing and automated checks |
 | Supply chain | Dependabot, `pip-audit`, **gitleaks** (pre-commit + CI), GitHub secret scanning + push protection | Prevents leaked keys and vulnerable dependencies |
 | Demo hosting | **Single VPS + Docker Compose + Caddy (auto-HTTPS)** deployed via GitHub Actions | Predictable latency, no cold starts, hosts Postgres + Qdrant + API together |
 | Dev container | `.devcontainer/` + `.vscode/` | Reproducible editor and Codespaces setup |
