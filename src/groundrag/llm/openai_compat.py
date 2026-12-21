@@ -11,6 +11,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 from groundrag.errors import ConfigError, ExternalServiceError
 from groundrag.llm.base import LLMParams, LLMResult
+from groundrag.llm.pricing import MODEL_PRICING_USD_PER_M, estimate_cost_usd
 from groundrag.llm.structured import validate_json_schema
 from groundrag.logging import get_logger
 
@@ -18,12 +19,9 @@ T = TypeVar("T", bound=BaseModel)
 
 _log = get_logger(__name__)
 _HTTP_RETRY_STATUSES = {429, 500, 502, 503, 504}
-_TOKENS_PER_MILLION = 1_000_000.0
 
-# Optional hosted OpenAI-compatible pricing in USD per 1M tokens (local Ollama = 0.0).
 OPENAI_COMPAT_PRICING_USD_PER_M: dict[str, tuple[float, float]] = {
-    "gpt-4o-mini": (0.15, 0.60),
-    "gpt-4o": (2.50, 10.00),
+    k: v for k, v in MODEL_PRICING_USD_PER_M.items() if k.startswith("gpt-")
 }
 
 
@@ -31,13 +29,15 @@ class _RetryableHTTPError(Exception):
     """Internal marker for transient OpenAI-compatible HTTP errors."""
 
 
-def estimate_openai_compat_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
-    """Compute estimated USD cost for known hosted models; 0.0 for local models."""
-    prices = OPENAI_COMPAT_PRICING_USD_PER_M.get(model)
-    if prices is None:
-        return 0.0
-    in_price, out_price = prices
-    return (input_tokens * in_price + output_tokens * out_price) / _TOKENS_PER_MILLION
+def estimate_openai_compat_cost_usd(
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    *,
+    base_url: str = "",
+) -> float:
+    """Compute estimated USD cost; 0.0 only for local endpoints, conservative fallback otherwise."""
+    return estimate_cost_usd(model, input_tokens, output_tokens, base_url=base_url)
 
 
 class OpenAICompatLLMClient:
@@ -55,7 +55,7 @@ class OpenAICompatLLMClient:
             raise ConfigError("base_url is required for OpenAICompatLLMClient")
         if not model.strip():
             raise ConfigError("model is required for OpenAICompatLLMClient")
-        self._base_url = base_url.rstrip("/")
+        self._base_url = base_url.rstrip("/") + "/"
         self._api_key = api_key
         self._model = model
         self._owns_client = http_client is None
@@ -114,7 +114,7 @@ class OpenAICompatLLMClient:
     ) -> dict[str, object]:
         try:
             response = await self._client.post(
-                "/chat/completions",
+                "chat/completions",
                 json=body,
                 headers=headers,
                 timeout=timeout_s,
@@ -162,5 +162,7 @@ class OpenAICompatLLMClient:
             model=model,
             input_tokens=in_tok,
             output_tokens=out_tok,
-            cost_usd=estimate_openai_compat_cost_usd(model, in_tok, out_tok),
+            cost_usd=estimate_openai_compat_cost_usd(
+                model, in_tok, out_tok, base_url=self._base_url
+            ),
         )

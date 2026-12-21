@@ -16,6 +16,7 @@ from groundrag.evaluation.dataset import (
 from groundrag.evaluation.retrieval_metrics import (
     bootstrap_ci,
     chunk_matches_span,
+    compute_deduplicated_hits,
     compute_retrieval_hits,
     hit_rate_at_k,
     ndcg_at_k,
@@ -97,16 +98,21 @@ def test_hand_computed_metrics_and_edge_cases() -> None:
     assert reciprocal_rank(hits) == 0.5
     assert reciprocal_rank([False, False]) == 0.0
 
-    # Hand-computed nDCG@4 for hits=[False, True, True, True], total_relevant=2:
-    # DCG = 1/log2(3) + 1/log2(4) + 1/log2(5)
-    # IDCG@4 with total_relevant=2 = 1/log2(2) + 1/log2(3)
-    expected_dcg = (1.0 / math.log2(3)) + (1.0 / math.log2(4)) + (1.0 / math.log2(5))
+    # Deduplicated hits prevent multiple chunks matching the same gold span
+    # from inflating nDCG above 1.0.
+    dedup_hits = compute_deduplicated_hits(retrieved, [s1, s2])
+    assert dedup_hits == [False, True, False, True]
+    expected_dcg = (1.0 / math.log2(3)) + (1.0 / math.log2(5))
     expected_idcg = (1.0 / math.log2(2)) + (1.0 / math.log2(3))
-    assert math.isclose(
-        ndcg_at_k(hits, total_relevant=2, k=4),
-        expected_dcg / expected_idcg,
-        rel_tol=1e-9,
-    )
+    ndcg_val = ndcg_at_k(dedup_hits, total_relevant=2, k=4)
+    assert math.isclose(ndcg_val, expected_dcg / expected_idcg, rel_tol=1e-9)
+    assert 0.0 <= ndcg_val <= 1.0
+
+    # Regression: many duplicate chunks covering a single gold span must yield nDCG <= 1.0.
+    all_dups = [("corpus://a", 0, 100)] * 5
+    dup_gains = compute_deduplicated_hits(all_dups, [s1])
+    assert dup_gains == [True, False, False, False, False]
+    assert ndcg_at_k(dup_gains, total_relevant=1, k=5) == 1.0
 
     # Edge cases: no gold evidence
     assert compute_retrieval_hits(retrieved, []) == [False, False, False, False]

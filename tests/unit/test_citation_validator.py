@@ -9,7 +9,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from groundrag.agent.citation_validator import validate_citations
+from groundrag.agent.citation_validator import (
+    ClaimEntailmentItem,
+    ClaimEntailmentOutput,
+    validate_citations,
+    verify_citation_entailment,
+)
+from groundrag.llm.fake import FakeLLM
 from groundrag.schemas.agent import (
     AbstainReason,
     AgentRunStatus,
@@ -164,3 +170,39 @@ def test_property_abstained_forbids_citations(reason: AbstainReason) -> None:
         abstain_reason=reason,
     )
     assert ok.citations == ()
+
+
+async def test_verify_citation_entailment_rejects_unsupported_claim() -> None:
+    c1 = _chunk("B-tree indexes handle equality and range queries on sortable data types.")
+    tier1 = validate_citations(
+        answer_text="B-tree indexes are required for JSONB containment [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="B-tree indexes handle equality and range queries",
+                claim_text="B-tree indexes are required for JSONB containment",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert tier1.valid is True  # Tier 1 only checks verbatim quote existence
+
+    reject_llm = FakeLLM(
+        responses=[
+            ClaimEntailmentOutput(
+                verdicts=(
+                    ClaimEntailmentItem(
+                        ordinal=1,
+                        supported=False,
+                        rationale="Quote does not mention JSONB containment.",
+                    ),
+                )
+            )
+        ]
+    )
+    tier2, _, _, _ = await verify_citation_entailment(tier1, reject_llm)
+    assert tier2.valid is False
+    assert "failed entailment" in (tier2.reason or "")
+    assert tier2.records[0].validated is False
+    assert tier2.records[0].validation_method == "substring_marker_and_entailment"

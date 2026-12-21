@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict
 
+from groundrag.llm.base import LLMClient, LLMParams
 from groundrag.schemas.agent import Citation, DraftCitation
 
 if TYPE_CHECKING:
@@ -186,4 +187,104 @@ def validate_citations(
         valid=True,
         validated_citations=tuple(validated),
         records=tuple(records),
+    )
+
+
+class ClaimEntailmentItem(BaseModel):
+    """Per-citation entailment verdict returned by the batched verifier LLM."""
+
+    model_config = ConfigDict(frozen=True)
+
+    ordinal: int
+    supported: bool
+    rationale: str = ""
+
+
+class ClaimEntailmentOutput(BaseModel):
+    """Structured response for Tier 2 claim-quote entailment verification."""
+
+    model_config = ConfigDict(frozen=True)
+
+    verdicts: tuple[ClaimEntailmentItem, ...]
+
+
+_ENTAILMENT_SYSTEM_PROMPT = (
+    "You are a strict citation entailment verifier. "
+    "For each numbered item, determine whether the verbatim quote actually supports "
+    "and entails the stated claim without exaggeration, contradiction, or missing qualifiers. "
+    "Return one verdict per ordinal with supported=true only when the quote entails the claim."
+)
+
+
+async def verify_citation_entailment(
+    outcome: CitationValidationResult,
+    verifier_llm: LLMClient,
+    *,
+    params: LLMParams | None = None,
+) -> tuple[CitationValidationResult, int, int, float]:
+    """Run Tier 2 batched LLM entailment check over Tier 1 validated citations."""
+    if not outcome.valid or not outcome.records:
+        return outcome, 0, 0, 0.0
+
+    to_check = [r for r in outcome.records if r.validated and r.claim_text.strip()]
+    if not to_check:
+        return outcome, 0, 0, 0.0
+
+    items_text = "\n\n".join(
+        f"Ordinal {r.ordinal}:\nClaim: {r.claim_text}\nQuote: {r.quote}" for r in to_check
+    )
+    res = await verifier_llm.generate_structured(
+        system=_ENTAILMENT_SYSTEM_PROMPT,
+        user=items_text,
+        schema=ClaimEntailmentOutput,
+        params=params or LLMParams(temperature=0.0, max_tokens=512),
+    )
+    verdict_by_ord = {v.ordinal: v for v in res.parsed.verdicts}
+
+    updated_records: list[CitationCheckRecord] = []
+    failure_reasons: list[str] = []
+    for rec in outcome.records:
+        if not rec.validated or not rec.claim_text.strip():
+            updated_records.append(rec)
+            continue
+        verdict = verdict_by_ord.get(rec.ordinal)
+        supported = verdict.supported if verdict is not None else False
+        updated_records.append(
+            rec.model_copy(
+                update={
+                    "validated": supported,
+                    "validation_method": "substring_marker_and_entailment",
+                }
+            )
+        )
+        if not supported:
+            detail = (
+                verdict.rationale
+                if verdict and verdict.rationale
+                else "quote does not entail claim"
+            )
+            failure_reasons.append(f"Citation #{rec.ordinal} failed entailment: {detail}")
+
+    if failure_reasons:
+        return (
+            CitationValidationResult(
+                valid=False,
+                reason="; ".join(failure_reasons),
+                validated_citations=(),
+                records=tuple(updated_records),
+            ),
+            res.input_tokens,
+            res.output_tokens,
+            res.cost_usd,
+        )
+
+    return (
+        CitationValidationResult(
+            valid=True,
+            validated_citations=outcome.validated_citations,
+            records=tuple(updated_records),
+        ),
+        res.input_tokens,
+        res.output_tokens,
+        res.cost_usd,
     )

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 
+from groundrag.api.auth import require_scope
 from groundrag.api.demo_guard import require_writable
 from groundrag.api.deps import (
     EvalTaskContext,
@@ -112,7 +113,7 @@ async def _run_background_eval(
     "/runs",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=EvalRunAcceptedResponse,
-    dependencies=[Depends(require_writable)],
+    dependencies=[Depends(require_writable), Depends(require_scope("admin"))],
 )
 async def launch_eval_run(
     body: CreateEvalRunRequest,

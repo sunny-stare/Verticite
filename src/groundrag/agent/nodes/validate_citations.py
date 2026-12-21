@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from groundrag.agent.citation_validator import validate_citations
+from groundrag.agent.citation_validator import validate_citations, verify_citation_entailment
 from groundrag.agent.nodes._common import append_step
 from groundrag.schemas.agent import AbstainReason
 
@@ -14,8 +14,7 @@ if TYPE_CHECKING:
 
 
 async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[str, object]:
-    """Validate draft citations deterministically; increment regeneration count on failure."""
-    _ = deps
+    """Validate draft citations deterministically, with optional Tier 2 entailment check."""
     started = time.perf_counter()
     draft_answer = state.get("draft_answer", "")
     draft_citations = state.get("draft_citations", [])
@@ -28,6 +27,19 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
         retrieved_chunks=chunks,
         tool_calls=tool_calls,
     )
+    in_tok = state.get("input_tokens", 0)
+    out_tok = state.get("output_tokens", 0)
+    cost = state.get("cost_usd", 0.0)
+    if outcome.valid and deps.entailment_check:
+        verifier = deps.verifier_llm or deps.llm
+        outcome, v_in, v_out, v_cost = await verify_citation_entailment(
+            outcome,
+            verifier,
+            params=deps.llm_params,
+        )
+        in_tok += v_in
+        out_tok += v_out
+        cost += v_cost
     latency_ms = int((time.perf_counter() - started) * 1000)
 
     regen_count = state.get("regeneration_count", 0)
@@ -53,11 +65,17 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
         "validated_citations": list(outcome.validated_citations),
         "citation_records": serialized_records,
         "regeneration_count": regen_count,
+        "input_tokens": in_tok,
+        "output_tokens": out_tok,
+        "cost_usd": cost,
         "abstain_reason": None if outcome.valid else AbstainReason.CITATION_VALIDATION_FAILED,
         "steps": append_step(
             state,
             node="validate_citations",
-            input_data={"num_draft_citations": len(draft_citations)},
+            input_data={
+                "num_draft_citations": len(draft_citations),
+                "entailment_check": deps.entailment_check,
+            },
             output_data={
                 "valid": outcome.valid,
                 "reason": outcome.reason,

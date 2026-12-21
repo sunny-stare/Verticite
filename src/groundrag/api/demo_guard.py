@@ -1,8 +1,9 @@
 """Public demo protections: read-only guard, per-IP rate limiter, and canned fallback."""
 
+import ipaddress
 import time
 from collections import defaultdict, deque
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Protocol
 from uuid import UUID, uuid4
 
 from fastapi import Depends, Request
@@ -31,16 +32,43 @@ def require_writable(settings: Annotated[Settings, Depends(get_settings)]) -> No
         )
 
 
-def client_ip_from_request(request: Request) -> str:
-    """Resolve client IP from `X-Forwarded-For` (first entry) or socket client."""
+def _is_trusted_proxy(host: str, trusted_cidrs: str) -> bool:
+    raw = trusted_cidrs.strip()
+    if not raw:
+        return False
+    entries = [e.strip() for e in raw.split(",") if e.strip()]
+    if host in entries:
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    for cidr in entries:
+        try:
+            if addr in ipaddress.ip_network(cidr, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def client_ip_from_request(request: Request, *, trusted_proxy_cidrs: str = "") -> str:
+    """Resolve client IP, trusting `X-Forwarded-For` only from configured proxy CIDRs."""
+    socket_host = request.client.host if request.client and request.client.host else ""
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
+    if forwarded and socket_host and _is_trusted_proxy(socket_host, trusted_proxy_cidrs):
         first = forwarded.split(",", maxsplit=1)[0].strip()
         if first:
             return first
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
+    return socket_host or "unknown"
+
+
+class RateLimiter(Protocol):
+    """Rate limiter protocol implemented by in-memory and Redis backends."""
+
+    def check(self, key: str) -> None:
+        """Record a hit for `key` or raise `RateLimitError`."""
+        ...
 
 
 class SlidingWindowRateLimiter:
@@ -76,11 +104,11 @@ class SlidingWindowRateLimiter:
         bucket.append(now)
 
 
-def get_rate_limiter(request: Request) -> SlidingWindowRateLimiter:
-    """Return the per-IP rate limiter from `app.state`."""
+def get_rate_limiter(request: Request) -> RateLimiter:
+    """Return the configured rate limiter (Redis or in-memory) from `app.state`."""
     limiter = getattr(request.app.state, "rate_limiter", None)
-    if isinstance(limiter, SlidingWindowRateLimiter):
-        return limiter
+    if limiter is not None and callable(getattr(limiter, "check", None)):
+        return limiter  # type: ignore[no-any-return]
     return SlidingWindowRateLimiter(max_requests=0)
 
 

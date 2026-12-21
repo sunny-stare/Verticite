@@ -59,6 +59,38 @@ def compute_retrieval_hits(
     ]
 
 
+def compute_deduplicated_hits(
+    chunk_spans: Sequence[tuple[str, int, int]],
+    gold_evidence: Sequence[GoldEvidenceSpan],
+    *,
+    threshold: float = 0.5,
+) -> list[bool]:
+    """Return binary per-rank gains crediting each gold span at most once (first match)."""
+    if not gold_evidence:
+        return [False for _ in chunk_spans]
+    covered: set[int] = set()
+    gains: list[bool] = []
+    for uri, start, end in chunk_spans:
+        newly_covered = [
+            idx
+            for idx, span in enumerate(gold_evidence)
+            if idx not in covered
+            and chunk_matches_span(
+                chunk_source_uri=uri,
+                chunk_start=start,
+                chunk_end=end,
+                span=span,
+                threshold=threshold,
+            )
+        ]
+        if newly_covered:
+            covered.update(newly_covered)
+            gains.append(True)
+        else:
+            gains.append(False)
+    return gains
+
+
 def recall_at_k_spans(
     chunk_spans: Sequence[tuple[str, int, int]],
     gold_evidence: Sequence[GoldEvidenceSpan],

@@ -54,6 +54,13 @@ class RateLimitError(GroundRAGError):
         super().__init__(message, code=code)
 
 
+class UnauthorizedError(GroundRAGError):
+    """Raised when authentication credentials are missing or invalid."""
+
+    def __init__(self, message: str, *, code: str = "unauthorized") -> None:
+        super().__init__(message, code=code)
+
+
 class ForbiddenError(GroundRAGError):
     """Raised when an operation is forbidden (e.g. DEMO_READ_ONLY mode)."""
 

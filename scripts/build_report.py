@@ -52,10 +52,13 @@ def _load_runs_from_json_dir(
     *,
     dataset_name: str | None,
     dataset_version: str | None,
+    include_fakes: bool = False,
 ) -> list[StoredEvalRunRow]:
     rows: list[StoredEvalRunRow] = []
     for path in sorted(json_dir.glob("*.json")):
         summary = EvalRunSummary.model_validate_json(path.read_text(encoding="utf-8"))
+        if not include_fakes and summary.config.get("is_fake_smoke") is True:
+            continue
         if dataset_name is not None and summary.dataset_name != dataset_name:
             continue
         if dataset_version is not None and summary.dataset_version != dataset_version:
@@ -98,6 +101,10 @@ def main(
     json_dir: Annotated[Path | None, typer.Option("--json-dir")] = None,
     markdown_out: Annotated[Path | None, typer.Option("--markdown-out")] = None,
     csv_out: Annotated[Path | None, typer.Option("--csv-out")] = None,
+    include_fakes: Annotated[
+        bool,
+        typer.Option("--include-fakes", help="Include fake-smoke runs (never for benchmarks)"),
+    ] = False,
 ) -> None:
     """Build comparison Markdown and CSV tables from completed `eval_runs`."""
     settings = Settings()
@@ -106,15 +113,20 @@ def main(
             json_dir,
             dataset_name=dataset_name,
             dataset_version=dataset_version,
+            include_fakes=include_fakes,
         )
         if json_dir is not None
-        else asyncio.run(
-            _load_runs_from_db(
-                settings,
-                dataset_name=dataset_name,
-                dataset_version=dataset_version,
+        else [
+            r
+            for r in asyncio.run(
+                _load_runs_from_db(
+                    settings,
+                    dataset_name=dataset_name,
+                    dataset_version=dataset_version,
+                )
             )
-        )
+            if include_fakes or r.config.get("is_fake_smoke") is not True
+        ]
     )
     rows = build_report_rows(runs, latest_per_experiment=True)
     md = render_markdown_table(rows)

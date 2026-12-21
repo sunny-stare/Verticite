@@ -15,6 +15,12 @@ from groundrag.llm.base import LLMParams
 from groundrag.llm.factory import build_llm_client
 from groundrag.llm.fake import FakeLLM
 from groundrag.llm.openai_compat import OpenAICompatLLMClient
+from groundrag.llm.pricing import (
+    DEFAULT_UNKNOWN_MODEL_COST_USD_PER_M,
+    estimate_cost_usd,
+    has_known_pricing,
+    parse_pricing_overrides,
+)
 from groundrag.llm.structured import (
     extract_json_payload,
     generate_structured_with_retry,
@@ -208,3 +214,27 @@ def test_build_llm_client_factory() -> None:
         model="llama3:latest",
     )
     assert isinstance(oai, OpenAICompatLLMClient)
+
+
+def test_pricing_fallback_never_returns_zero_for_unknown_hosted_model() -> None:
+    # Unknown hosted model uses conservative fallback (not 0.0).
+    cost = estimate_cost_usd(
+        "unlisted-future-model",
+        1_000_000,
+        1_000_000,
+        base_url="https://api.example.com/v1",
+    )
+    assert cost == sum(DEFAULT_UNKNOWN_MODEL_COST_USD_PER_M)
+    assert not has_known_pricing("unlisted-future-model", base_url="https://api.example.com/v1")
+
+    # Explicit local endpoint is free.
+    local_cost = estimate_cost_usd(
+        "llama3:latest", 10_000, 5_000, base_url="http://localhost:11434/v1"
+    )
+    assert local_cost == 0.0
+    assert has_known_pricing("llama3:latest", base_url="http://localhost:11434/v1")
+
+    # Env override takes precedence.
+    overrides = parse_pricing_overrides('{"custom-model": [1.0, 2.0]}')
+    assert estimate_cost_usd("custom-model", 1_000_000, 1_000_000, extra_pricing=overrides) == 3.0
+    assert has_known_pricing("custom-model", extra_pricing=overrides)

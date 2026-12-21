@@ -47,6 +47,7 @@ def _build_query_app(
     query_max_length: int = 2000,
     query_max_top_k: int = 20,
     initial_spend: float = 0.0,
+    trusted_proxy_cidrs: str = "",
 ) -> tuple[TestClient, InMemoryAgentRepository]:
     ing_repo = InMemoryIngestionRepository()
     idx_repo = InMemoryIndexRepository(ing_repo)
@@ -113,6 +114,7 @@ def _build_query_app(
         query_rate_limit_per_minute=query_rate_limit_per_minute,
         query_max_length=query_max_length,
         query_max_top_k=query_max_top_k,
+        trusted_proxy_cidrs=trusted_proxy_cidrs,
     )
     app = create_app(settings)
 
@@ -162,7 +164,7 @@ def test_sliding_window_rate_limiter_unit() -> None:
 
 
 def test_query_per_ip_rate_limit_returns_429() -> None:
-    client, _ = _build_query_app(query_rate_limit_per_minute=2)
+    client, _ = _build_query_app(query_rate_limit_per_minute=2, trusted_proxy_cidrs="testclient")
     payload = {"query": "What is Redis?", "options": {"mode": "dense"}}
 
     assert (

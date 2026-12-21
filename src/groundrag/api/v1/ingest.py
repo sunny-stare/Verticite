@@ -6,12 +6,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 
+from groundrag.api.auth import require_scope
 from groundrag.api.demo_guard import require_writable
 from groundrag.api.deps import (
     IngestionTaskContext,
     get_ingestion_service,
     get_ingestion_task_context,
+    get_settings,
 )
+from groundrag.config import Settings
 from groundrag.embeddings.base import Embedder, SparseEmbedder
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
@@ -77,28 +80,30 @@ async def _run_background_ingestion(
     "",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=IngestAcceptedResponse,
-    dependencies=[Depends(require_writable)],
+    dependencies=[Depends(require_writable), Depends(require_scope("admin"))],
 )
 async def start_ingestion(
     body: IngestRequest,
     background_tasks: BackgroundTasks,
     ctx: Annotated[IngestionTaskContext, Depends(get_ingestion_task_context)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> IngestAcceptedResponse:
-    """Validate corpus manifest, enqueue an ingestion job, and run it in the background."""
+    """Validate corpus manifest and enqueue an ingestion job (worker or in-process)."""
     job_id, corpus_id, manifest = await ctx.service.enqueue_ingestion(body)
     await ctx.session.commit()
-    background_tasks.add_task(
-        _run_background_ingestion,
-        session_factory=ctx.session_factory,
-        corpora_root=ctx.corpora_root,
-        job_id=job_id,
-        corpus_id=corpus_id,
-        manifest=manifest,
-        request=body,
-        embedder=ctx.embedder,
-        sparse_embedder=ctx.sparse_embedder,
-        vector_store=ctx.vector_store,
-    )
+    if settings.ingest_execution_mode == "in_process":
+        background_tasks.add_task(
+            _run_background_ingestion,
+            session_factory=ctx.session_factory,
+            corpora_root=ctx.corpora_root,
+            job_id=job_id,
+            corpus_id=corpus_id,
+            manifest=manifest,
+            request=body,
+            embedder=ctx.embedder,
+            sparse_embedder=ctx.sparse_embedder,
+            vector_store=ctx.vector_store,
+        )
     return IngestAcceptedResponse(job_id=job_id)
 
 

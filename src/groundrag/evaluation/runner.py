@@ -17,6 +17,7 @@ from groundrag.evaluation.citation_metrics import citation_coverage, citation_pr
 from groundrag.evaluation.faithfulness import evaluate_faithfulness
 from groundrag.evaluation.retrieval_metrics import (
     bootstrap_ci,
+    compute_deduplicated_hits,
     compute_retrieval_hits,
     hit_rate_at_k,
     ndcg_at_k,
@@ -149,7 +150,12 @@ class EvalRunner:
                 for k in config.k_values
             }
             mrr = reciprocal_rank(hits)
-            ndcg = ndcg_at_k(hits, len(question.gold_evidence), max_k)
+            dedup_hits = compute_deduplicated_hits(
+                chunk_spans,
+                question.gold_evidence,
+                threshold=config.overlap_threshold,
+            )
+            ndcg = ndcg_at_k(dedup_hits, len(question.gold_evidence), max_k)
 
             results.append(
                 EvalResultRecord(
@@ -202,6 +208,7 @@ class EvalRunner:
         run_id: UUID | None = None,
         dataset_id: UUID | None = None,
         qid_map: dict[str, UUID] | None = None,
+        is_fake_smoke: bool = False,
     ) -> EvalRunSummary:
         """Run full-pipeline agent + answer-quality evaluation."""
         started_at = self._clock()
@@ -211,7 +218,8 @@ class EvalRunner:
         run_config: dict[str, object] = {
             **config.model_dump(mode="json"),
             "dataset_content_hash": dataset.content_hash,
-            "mode": "full_pipeline",
+            "mode": "pipeline_smoke_fake" if is_fake_smoke else "full_pipeline",
+            "is_fake_smoke": is_fake_smoke,
         }
         if run_id is None:
             run_id = await self._repo.create_eval_run(
@@ -259,7 +267,12 @@ class EvalRunner:
                 for k in config.k_values
             }
             mrr = reciprocal_rank(hits)
-            ndcg = ndcg_at_k(hits, len(question.gold_evidence), max_k)
+            dedup_hits = compute_deduplicated_hits(
+                chunk_spans,
+                question.gold_evidence,
+                threshold=config.overlap_threshold,
+            )
+            ndcg = ndcg_at_k(dedup_hits, len(question.gold_evidence), max_k)
 
             abstained = payload.status != AgentRunStatus.ANSWERED
             abstention_ok = evaluate_abstention(
@@ -267,32 +280,39 @@ class EvalRunner:
                 abstained=abstained,
             )
 
-            faith_report = await evaluate_faithfulness(payload, judge_llm, params=judge_params)
+            if is_fake_smoke:
+                faith_score: float | None = None
+                faith_cost = 0.0
+                cit_cov: float | None = None
+                correct_res = None
+                judge_rationale: str | None = "Skipped: fake smoke mode (not a quality benchmark)."
+            else:
+                faith_report = await evaluate_faithfulness(payload, judge_llm, params=judge_params)
+                faith_score = faith_report.score
+                faith_cost = faith_report.cost_usd
+                cit_cov = (
+                    citation_coverage(
+                        total_claims=faith_report.total_claims,
+                        cited_claims=len(payload.citations),
+                    )
+                    if not abstained
+                    else None
+                )
+                correct_res = (
+                    await evaluate_correctness(
+                        query=question.question,
+                        answer_text=payload.answer,
+                        reference_answer=question.reference_answer,
+                        judge_llm=judge_llm,
+                        params=judge_params,
+                    )
+                    if (not abstained and question.reference_answer)
+                    else None
+                )
+                judge_rationale = correct_res.rationale if correct_res else None
             cit_prec = citation_precision(trace.citations)
-            cit_cov = (
-                citation_coverage(
-                    total_claims=faith_report.total_claims,
-                    cited_claims=len(payload.citations),
-                )
-                if not abstained
-                else None
-            )
-
-            correct_res = (
-                await evaluate_correctness(
-                    query=question.question,
-                    answer_text=payload.answer,
-                    reference_answer=question.reference_answer,
-                    judge_llm=judge_llm,
-                    params=judge_params,
-                )
-                if (not abstained and question.reference_answer)
-                else None
-            )
             total_cost = (
-                payload.usage.cost_usd
-                + faith_report.cost_usd
-                + (correct_res.cost_usd if correct_res else 0.0)
+                payload.usage.cost_usd + faith_cost + (correct_res.cost_usd if correct_res else 0.0)
             )
 
             results.append(
@@ -307,7 +327,7 @@ class EvalRunner:
                     recall_at_k=recalls,
                     mrr=mrr,
                     ndcg=ndcg,
-                    faithfulness=faith_report.score,
+                    faithfulness=faith_score,
                     citation_precision=cit_prec,
                     citation_coverage=cit_cov,
                     answer_correct=correct_res.correct if correct_res else None,
@@ -315,7 +335,7 @@ class EvalRunner:
                     abstention_correct=abstention_ok,
                     latency_ms=payload.usage.latency_ms,
                     cost_usd=round(total_cost, 6),
-                    judge_rationale=correct_res.rationale if correct_res else None,
+                    judge_rationale=judge_rationale,
                 )
             )
 

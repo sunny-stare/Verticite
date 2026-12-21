@@ -184,6 +184,7 @@ async def _run_with_fakes(
         query_service=query_svc,
         judge_llm=fake_llm,
         collection_name=col.name,
+        is_fake_smoke=True,
     )
 
 
@@ -315,6 +316,11 @@ def main(
         name=cfg.dataset_name,
         version=cfg.dataset_version,
     )
+    if fakes:
+        typer.echo(
+            "WARNING: --fakes runs pipeline smoke checks only; judge quality metrics are skipped.",
+            err=True,
+        )
     summary = (
         asyncio.run(_run_with_fakes(cfg, dataset, full=full))
         if fakes

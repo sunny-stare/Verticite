@@ -73,6 +73,8 @@ class AgentDeps:
     policy: AgentPolicy
     llm_params: LLMParams
     tools: ToolRegistry | None = None
+    entailment_check: bool = False
+    verifier_llm: LLMClient | None = None
 
 
 class AgentState(TypedDict, total=False):

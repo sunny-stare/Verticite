@@ -12,6 +12,7 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from qdrant_client import AsyncQdrantClient
 
+from groundrag.api.auth import parse_api_keys
 from groundrag.api.demo_guard import SlidingWindowRateLimiter
 from groundrag.api.deps import PostgresReadinessProbe, QdrantReadinessProbe
 from groundrag.api.errors import register_exception_handlers
@@ -21,8 +22,10 @@ from groundrag.db.session import create_engine, create_session_factory
 from groundrag.embeddings.base import Embedder, FakeEmbedder, FakeSparseEmbedder, SparseEmbedder
 from groundrag.embeddings.sparse import FastEmbedSparseEmbedder
 from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder
+from groundrag.errors import ConfigError
 from groundrag.llm.factory import build_llm_client
 from groundrag.llm.fake import FakeLLM
+from groundrag.llm.pricing import has_known_pricing, parse_pricing_overrides
 from groundrag.logging import bind_log_context, clear_log_context, configure_logging, get_logger
 from groundrag.retrieval.qdrant_store import QdrantVectorStore
 from groundrag.retrieval.rerank import CrossEncoderReranker, FakeReranker, Reranker
@@ -184,6 +187,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=_build_lifespan(resolved),
     )
     app.state.settings = resolved
+    if resolved.auth_required:
+        api_keys = parse_api_keys(resolved.api_keys_json)
+        if not api_keys:
+            raise ConfigError("AUTH_REQUIRED=true requires non-empty API_KEYS_JSON.")
+        app.state.api_keys = api_keys
+    else:
+        app.state.api_keys = {}
+    if resolved.environment in {Environment.PROD, Environment.DEMO}:
+        extra_pricing = parse_pricing_overrides(resolved.model_pricing_json)
+        if (
+            resolved.llm_provider != LLMProvider.FAKE
+            and resolved.llm_model
+            and not has_known_pricing(
+                resolved.llm_model,
+                base_url=resolved.llm_base_url,
+                extra_pricing=extra_pricing,
+            )
+        ):
+            _log.warning("prod_llm_missing_explicit_pricing", model=resolved.llm_model)
     app.state.rate_limiter = SlidingWindowRateLimiter(
         max_requests=resolved.query_rate_limit_per_minute
     )

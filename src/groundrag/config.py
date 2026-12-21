@@ -85,6 +85,13 @@ class Settings(BaseSettings):
     query_rate_limit_per_minute: int = Field(default=30, ge=0)
     query_max_length: int = Field(default=2000, ge=1, le=10000)
     query_max_top_k: int = Field(default=20, ge=1, le=50)
+    model_pricing_json: str = ""
+    auth_required: bool = False
+    api_keys_json: str = ""
+    trusted_proxy_cidrs: str = ""
+    redis_url: str = ""
+    ingest_execution_mode: Literal["in_process", "worker"] = "in_process"
+    citation_entailment_check: bool = False
     health_check_timeout_s: float = Field(default=2.0, gt=0.0, le=30.0)
 
     @field_validator("log_level", mode="before")

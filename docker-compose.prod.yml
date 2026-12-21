@@ -21,7 +21,17 @@ services:
     env_file: .env.prod
     environment:
       DEMO_READ_ONLY: "true"
-    depends_on: [db]
+      INGEST_EXECUTION_MODE: worker
+      CITATION_ENTAILMENT_CHECK: "true"
+      AUTH_REQUIRED: "true"
+    depends_on: [db, qdrant]
+    restart: unless-stopped
+
+  worker:
+    image: ${IMAGE}
+    command: ["python", "-m", "groundrag.worker"]
+    env_file: .env.prod
+    depends_on: [db, qdrant]
     restart: unless-stopped
 
   qdrant:

@@ -317,6 +317,10 @@ def get_query_service(
         llm_model=settings.llm_model,
         tools=build_default_tool_registry(session),
         tracer=get_run_tracer(request),
+        entailment_check=settings.citation_entailment_check,
+        verifier_llm=(
+            get_judge_llm_client(request) if settings.citation_entailment_check else None
+        ),
     )
 
 

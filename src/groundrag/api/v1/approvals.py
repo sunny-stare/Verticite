@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
+from groundrag.api.auth import require_scope
 from groundrag.api.demo_guard import require_writable
 from groundrag.api.deps import get_approval_service
 from groundrag.schemas.agent import ApprovalDecisionRequest, ApprovalDecisionResponse
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/approvals", tags=["approvals"])
 @router.post(
     "/{tool_call_id}",
     response_model=ApprovalDecisionResponse,
-    dependencies=[Depends(require_writable)],
+    dependencies=[Depends(require_writable), Depends(require_scope("admin"))],
 )
 async def decide_tool_approval(
     tool_call_id: UUID,

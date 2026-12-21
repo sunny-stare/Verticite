@@ -4,8 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
+from groundrag.api.auth import ApiKeyPrincipal, require_scope
 from groundrag.api.demo_guard import (
-    SlidingWindowRateLimiter,
+    RateLimiter,
     client_ip_from_request,
     get_rate_limiter,
     match_canned_example,
@@ -25,10 +26,16 @@ async def query_agent(
     body: QueryRequest,
     service: Annotated[QueryService, Depends(get_query_service)],
     settings: Annotated[Settings, Depends(get_settings)],
-    rate_limiter: Annotated[SlidingWindowRateLimiter, Depends(get_rate_limiter)],
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    principal: Annotated[ApiKeyPrincipal | None, Depends(require_scope("query"))],
 ) -> AnswerPayload:
     """Run the LangGraph agent and return a cited answer or abstention."""
-    rate_limiter.check(client_ip_from_request(request))
+    rate_key = (
+        f"key:{principal.name}"
+        if principal is not None
+        else client_ip_from_request(request, trusted_proxy_cidrs=settings.trusted_proxy_cidrs)
+    )
+    rate_limiter.check(rate_key)
     if len(body.query) > settings.query_max_length:
         raise DomainValidationError(
             f"Query length ({len(body.query)}) exceeds limit ({settings.query_max_length}).",
