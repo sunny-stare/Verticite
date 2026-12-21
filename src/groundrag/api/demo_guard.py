@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Protocol
 from uuid import UUID, uuid4
 
 from fastapi import Depends, Request
+from sqlalchemy import text
 
 from groundrag.api.deps import get_settings
 from groundrag.config import Settings
@@ -21,6 +22,8 @@ from groundrag.schemas.agent import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from sqlalchemy.ext.asyncio import AsyncEngine
 
 
 def require_writable(settings: Annotated[Settings, Depends(get_settings)]) -> None:
@@ -64,15 +67,15 @@ def client_ip_from_request(request: Request, *, trusted_proxy_cidrs: str = "") -
 
 
 class RateLimiter(Protocol):
-    """Rate limiter protocol implemented by in-memory and Redis backends."""
+    """Rate limiter protocol implemented by in-memory and Postgres backends."""
 
-    def check(self, key: str) -> None:
+    async def check(self, key: str) -> None:
         """Record a hit for `key` or raise `RateLimitError`."""
         ...
 
 
 class SlidingWindowRateLimiter:
-    """In-memory per-IP sliding-window rate limiter."""
+    """In-memory per-IP sliding-window rate limiter (local/test)."""
 
     def __init__(
         self,
@@ -86,7 +89,7 @@ class SlidingWindowRateLimiter:
         self._clock = clock
         self._hits: dict[str, deque[float]] = defaultdict(deque)
 
-    def check(self, key: str) -> None:
+    async def check(self, key: str) -> None:
         """Record a hit for `key` or raise `RateLimitError` if limit is exceeded."""
         if self._max_requests <= 0:
             return
@@ -102,6 +105,55 @@ class SlidingWindowRateLimiter:
                 code="rate_limit_exceeded",
             )
         bucket.append(now)
+
+
+class PostgresRateLimiter:
+    """Shared atomic PostgreSQL fixed-window rate limiter for multi-replica deployments."""
+
+    def __init__(
+        self,
+        engine: "AsyncEngine",
+        *,
+        max_requests: int,
+        window_seconds: int = 60,
+        clock: "Callable[[], float]" = time.time,
+    ) -> None:
+        self._engine = engine
+        self._max_requests = max_requests
+        self._window_seconds = max(1, window_seconds)
+        self._clock = clock
+
+    async def check(self, key: str) -> None:
+        """Atomically increment window counter in Postgres or raise `RateLimitError`."""
+        if self._max_requests <= 0:
+            return
+        now_int = int(self._clock())
+        window_start = now_int - (now_int % self._window_seconds)
+        stale_before = window_start - (self._window_seconds * 2)
+        upsert_sql = text(
+            """
+            INSERT INTO rate_limit_buckets (bucket_key, window_start, hit_count)
+            VALUES (:bucket_key, :window_start, 1)
+            ON CONFLICT (bucket_key, window_start)
+            DO UPDATE SET hit_count = rate_limit_buckets.hit_count + 1
+            RETURNING hit_count
+            """
+        )
+        prune_sql = text("DELETE FROM rate_limit_buckets WHERE window_start < :stale_before")
+        async with self._engine.begin() as conn:
+            res = await conn.execute(
+                upsert_sql,
+                {"bucket_key": key, "window_start": window_start},
+            )
+            count = int(res.scalar_one())
+            if count == 1:
+                await conn.execute(prune_sql, {"stale_before": stale_before})
+        if count > self._max_requests:
+            raise RateLimitError(
+                f"Rate limit exceeded ({self._max_requests} requests per "
+                f"{self._window_seconds}s).",
+                code="rate_limit_exceeded",
+            )
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:

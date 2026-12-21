@@ -151,16 +151,16 @@ def test_demo_read_only_blocks_mutations_with_403() -> None:
     assert live_resp.status_code == 200
 
 
-def test_sliding_window_rate_limiter_unit() -> None:
+async def test_sliding_window_rate_limiter_unit() -> None:
     now = 100.0
     limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60.0, clock=lambda: now)
-    limiter.check("1.2.3.4")
-    limiter.check("1.2.3.4")
+    await limiter.check("1.2.3.4")
+    await limiter.check("1.2.3.4")
     with pytest.raises(RateLimitError):
-        limiter.check("1.2.3.4")
-    limiter.check("5.6.7.8")
+        await limiter.check("1.2.3.4")
+    await limiter.check("5.6.7.8")
     now = 161.0
-    limiter.check("1.2.3.4")
+    await limiter.check("1.2.3.4")
 
 
 def test_query_per_ip_rate_limit_returns_429() -> None:

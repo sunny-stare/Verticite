@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request, Response
 from qdrant_client import AsyncQdrantClient
 
 from groundrag.api.auth import parse_api_keys
-from groundrag.api.demo_guard import SlidingWindowRateLimiter
+from groundrag.api.demo_guard import PostgresRateLimiter, SlidingWindowRateLimiter
 from groundrag.api.deps import PostgresReadinessProbe, QdrantReadinessProbe
 from groundrag.api.errors import register_exception_handlers
 from groundrag.api.v1 import v1_router
@@ -81,7 +81,7 @@ def _build_configured_llm(
     )
 
 
-def _build_lifespan(
+def _build_lifespan(  # noqa: PLR0915
     settings: Settings,
 ) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     @asynccontextmanager
@@ -157,6 +157,11 @@ def _build_lifespan(
             qdrant_http,
             timeout_s=settings.health_check_timeout_s,
         )
+        if settings.environment in {Environment.PROD, Environment.DEMO}:
+            app.state.rate_limiter = PostgresRateLimiter(
+                engine,
+                max_requests=settings.query_rate_limit_per_minute,
+            )
         try:
             yield
         finally:

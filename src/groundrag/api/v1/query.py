@@ -35,7 +35,7 @@ async def query_agent(
         if principal is not None
         else client_ip_from_request(request, trusted_proxy_cidrs=settings.trusted_proxy_cidrs)
     )
-    rate_limiter.check(rate_key)
+    await rate_limiter.check(rate_key)
     if len(body.query) > settings.query_max_length:
         raise DomainValidationError(
             f"Query length ({len(body.query)}) exceeds limit ({settings.query_max_length}).",
