@@ -8,7 +8,18 @@ Verticite is a Python API for asking questions about the PostgreSQL 16 documenta
 
 For example, the sample corpus contains evidence for the question “Which queries can a B-tree index handle?” in the passage “B-tree indexes handle equality and range queries on sortable data types.” The citation check verifies that quotation against the retrieved passage. [Sample document](tests/fixtures/docs/pg_sample/raw/indexes.md) · [Citation validator](src/groundrag/agent/citation_validator.py)
 
-[System diagram](docs/diagrams/architecture.md) · [API examples](docs/api-examples.md) · [Run locally](#run-the-api-locally)
+[Live demo API](https://65-1-252-233.sslip.io/docs) · [Readiness check](https://65-1-252-233.sslip.io/api/v1/health/ready) · [System diagram](docs/diagrams/architecture.md) · [API examples](docs/api-examples.md) · [Run locally](#run-the-api-locally)
+
+## Live demo (AWS EC2 `ap-south-1`)
+
+Deployed behind Caddy (auto-HTTPS) on `https://65-1-252-233.sslip.io` with `DEMO_READ_ONLY=true`, `AUTH_REQUIRED=true` (`401` without `X-API-Key`), `INGEST_EXECUTION_MODE=worker` (standalone Postgres `FOR UPDATE SKIP LOCKED` worker), `CITATION_ENTAILMENT_CHECK=true`, and conservative pricing fallback.
+
+- **Generator**: Groq `openai/gpt-oss-120b` (OpenAI-compatible)
+- **Judge / Tier 2 entailment verifier**: Google Gemini `gemini-3.5-flash-lite` (separate model family)
+- **Verified warm live runs** (hybrid BGE + BM25, `pg_sample` indexed via standalone worker):
+  - In-scope query (`Which queries can a B-tree index handle?`): `2,437 ms`, `$0.00093`, cleanly abstained (`citation_validation_failed`) when generator omitted inline `[1]` marker in prose (`run_id`: `47f75115-c135-4765-b8d7-c90f57c5ad58`).
+  - Out-of-scope query (`How do I configure Redis cluster sharding?`): `439 ms`, `$0.000111`, real LLM abstention (`out_of_scope`, `run_id`: `519d4113-bd96-41eb-91ed-567609dbee14`).
+- Inspect any trace directly: `https://65-1-252-233.sslip.io/api/v1/runs/519d4113-bd96-41eb-91ed-567609dbee14/trace`.
 
 ## Retrieval results
 
