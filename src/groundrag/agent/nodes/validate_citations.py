@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from groundrag.agent.citation_validator import validate_citations, verify_citation_entailment
 from groundrag.agent.nodes._common import append_step
+from groundrag.llm.base import LLMParams
 from groundrag.schemas.agent import AbstainReason
 
 if TYPE_CHECKING:
@@ -32,10 +33,15 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
     cost = state.get("cost_usd", 0.0)
     if outcome.valid and deps.entailment_check:
         verifier = deps.verifier_llm or deps.llm
+        verifier_params = (
+            LLMParams(temperature=0.0, max_tokens=512)
+            if deps.verifier_llm is not None
+            else deps.llm_params
+        )
         outcome, v_in, v_out, v_cost = await verify_citation_entailment(
             outcome,
             verifier,
-            params=deps.llm_params,
+            params=verifier_params,
         )
         in_tok += v_in
         out_tok += v_out
