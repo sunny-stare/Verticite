@@ -80,6 +80,32 @@ def test_validate_citations_normalizes_smart_quotes_and_trailing_ellipsis() -> N
     assert res.valid is True
 
 
+def test_validate_citations_handles_html_punct_spaces_and_drops_unused_citations() -> None:
+    c1 = _chunk(
+        "If we declare this index UNIQUE , it prevents rows whose values differ only in case ."
+    )
+    res = validate_citations(
+        answer_text="Declaring the index UNIQUE prevents case-only duplicates [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="If we declare this index UNIQUE, it prevents rows whose values differ",
+                claim_text="UNIQUE prevents case-only duplicates.",
+            ),
+            DraftCitation(
+                marker=2,
+                chunk_id=c1.chunk_id,
+                quote="unused extra quote",
+                claim_text="unused",
+            ),
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert res.valid is True
+    assert [c.marker for c in res.validated_citations] == [1]
+
+
 def test_validate_citations_rejects_mismatched_markers_and_bad_quotes() -> None:
     c1 = _chunk("B-tree indexes handle equality and range queries.")
 

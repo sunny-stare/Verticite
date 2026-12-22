@@ -37,9 +37,15 @@ _QUOTE_TRANSLATE = str.maketrans(
 )
 
 
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?)\]])")
+_SPACE_AFTER_OPEN_RE = re.compile(r"([(\[])\s+")
+
+
 def _normalize_for_quote_match(text: str) -> str:
-    """Normalize whitespace, smart quotes, dashes, and outer punctuation for quote checks."""
+    """Normalize whitespace, smart quotes, dashes, HTML-tag punctuation spaces, and outer quotes."""
     cleaned = normalize_whitespace(text.translate(_QUOTE_TRANSLATE))
+    cleaned = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", cleaned)
+    cleaned = _SPACE_AFTER_OPEN_RE.sub(r"\1", cleaned)
     return cleaned.strip(" \"'").rstrip(".")
 
 
@@ -107,7 +113,7 @@ def validate_citations(
 
     referenced = {int(m) for m in _MARKER_RE.findall(answer_text)}
     marker_set = set(markers)
-    if referenced != marker_set:
+    if not referenced or not referenced.issubset(marker_set):
         return CitationValidationResult(
             valid=False,
             reason=(
@@ -115,12 +121,14 @@ def validate_citations(
                 f"citation markers {sorted(marker_set)}."
             ),
         )
+    # Drop unused extra citations so AnswerPayload's exact marker-set invariant holds.
+    active_citations = [c for c in draft_citations if c.marker in referenced]
 
     validated: list[Citation] = []
     records: list[CitationCheckRecord] = []
     failure_reasons: list[str] = []
 
-    for ordinal, draft in enumerate(draft_citations, start=1):
+    for ordinal, draft in enumerate(active_citations, start=1):
         if draft.tool_call_id is not None:
             tc = tool_by_id.get(draft.tool_call_id)
             if tc is None:
