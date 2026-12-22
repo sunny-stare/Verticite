@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from collections import defaultdict
@@ -54,7 +55,10 @@ def _utcnow() -> datetime:
 
 
 def resolve_git_sha() -> str:
-    """Return current HEAD commit SHA or 'unknown' outside a git worktree."""
+    """Return `GIT_SHA` env var, current HEAD commit SHA, or 'unknown' outside a git worktree."""
+    env_sha = os.environ.get("GIT_SHA", "").strip()
+    if env_sha:
+        return env_sha
     git_bin = shutil.which("git")
     if git_bin is None:
         return "unknown"

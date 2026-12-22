@@ -63,10 +63,10 @@ def format_evidence_block(
 ) -> str:
     """Format retrieved chunks and tool outputs as delimited untrusted data blocks."""
     blocks: list[str] = []
-    for idx, chunk in enumerate(chunks, start=1):
+    for chunk in chunks:
         section = " > ".join(chunk.section_path) if chunk.section_path else "N/A"
         blocks.append(
-            f'<passage index="{idx}" chunk_id="{chunk.chunk_id}" '
+            f'<passage chunk_id="{chunk.chunk_id}" '
             f'title="{chunk.document_title}" section="{section}">\n'
             f"{chunk.text}\n"
             "</passage>"

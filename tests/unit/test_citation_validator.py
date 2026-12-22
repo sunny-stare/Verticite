@@ -61,6 +61,25 @@ def test_validate_citations_happy_path_with_whitespace_normalization() -> None:
     assert res.validated_citations[0].chunk_id == c1.chunk_id
 
 
+def test_validate_citations_normalizes_smart_quotes_and_trailing_ellipsis() -> None:
+    c1 = _chunk("A 'B-tree' index handles equality and range queries on sortable data types.")
+    res = validate_citations(
+        answer_text="B-tree indexes handle equality and range queries [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote=(
+                    "\u201cA \u2018B-tree\u2019 index handles equality and range queries...\u201d"
+                ),
+                claim_text="B-tree indexes handle equality and range queries.",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert res.valid is True
+
+
 def test_validate_citations_rejects_mismatched_markers_and_bad_quotes() -> None:
     c1 = _chunk("B-tree indexes handle equality and range queries.")
 

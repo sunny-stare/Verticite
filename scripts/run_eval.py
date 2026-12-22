@@ -275,6 +275,8 @@ async def _run_with_real_infra(
                     hybrid_retriever=hybrid_ret,
                     default_dense_model=embedder.name,
                     llm_model=settings.llm_model,
+                    entailment_check=settings.citation_entailment_check,
+                    verifier_llm=judge_llm,
                 )
                 summary = await runner.run_full_eval(
                     dataset,

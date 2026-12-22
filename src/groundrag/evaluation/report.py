@@ -34,6 +34,7 @@ class EvalReportRow(BaseModel):
     recall_at_5: float
     recall_at_10: float | None = None
     mrr: float
+    ndcg_at_5: float | None = None
     ndcg_at_10: float | None = None
     latency_p50_ms: float
     latency_p95_ms: float
@@ -102,6 +103,7 @@ def row_from_stored_run(run: StoredEvalRunRow) -> EvalReportRow:
         recall_at_5=_metric_mean(run.metrics, "recall_at_k", "5") or 0.0,
         recall_at_10=_metric_mean(run.metrics, "recall_at_k", "10"),
         mrr=float(run.metrics.mrr.mean),
+        ndcg_at_5=_metric_mean(run.metrics, "ndcg_at_k", "5"),
         ndcg_at_10=_metric_mean(run.metrics, "ndcg_at_k", "10"),
         latency_p50_ms=float(run.metrics.latency_p50_ms),
         latency_p95_ms=float(run.metrics.latency_p95_ms),
@@ -135,7 +137,7 @@ def render_markdown_table(rows: Sequence[EvalReportRow]) -> str:
     """Render evaluation comparison rows as a GitHub-flavored Markdown table."""
     header = (
         "| Experiment | Run ID | Git | Chunking | Dense | Sparse | Mode | Rerank | k | "
-        "R@1 | R@3 | R@5 | R@10 | MRR | nDCG@10 | p50 (ms) | p95 (ms) |"
+        "R@1 | R@3 | R@5 | R@10 | MRR | nDCG@k | p50 (ms) | p95 (ms) |"
     )
     sep = "|---|---|---|---:|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
     lines = [header, sep]
@@ -145,7 +147,8 @@ def render_markdown_table(rows: Sequence[EvalReportRow]) -> str:
             f"{row.chunking} | {row.dense_model} | {row.sparse_model} | {row.retrieval_mode} | "
             f"{'yes' if row.rerank else 'no'} | {row.top_k} | "
             f"{row.recall_at_1:.3f} | {row.recall_at_3:.3f} | {row.recall_at_5:.3f} | "
-            f"{_fmt_opt(row.recall_at_10)} | {row.mrr:.3f} | {_fmt_opt(row.ndcg_at_10)} | "
+            f"{_fmt_opt(row.recall_at_10)} | {row.mrr:.3f} | "
+            f"{_fmt_opt(row.ndcg_at_10 if row.ndcg_at_10 is not None else row.ndcg_at_5)} | "
             f"{row.latency_p50_ms:.1f} | {row.latency_p95_ms:.1f} |"
         )
     return "\n".join(lines) + "\n"

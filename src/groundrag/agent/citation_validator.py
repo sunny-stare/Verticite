@@ -24,6 +24,43 @@ def normalize_whitespace(text: str) -> str:
     return " ".join(text.split())
 
 
+_QUOTE_TRANSLATE = str.maketrans(
+    {
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2026": "...",
+    }
+)
+
+
+def _normalize_for_quote_match(text: str) -> str:
+    """Normalize whitespace, smart quotes, dashes, and outer punctuation for quote checks."""
+    cleaned = normalize_whitespace(text.translate(_QUOTE_TRANSLATE))
+    return cleaned.strip(" \"'").rstrip(".")
+
+
+_MIN_ELLIPSIS_PREFIX_LEN = 12
+
+
+def _quote_matches_text(quote: str, source_text: str) -> bool:
+    """Check whether `quote` appears verbatim in `source_text` after safe normalization."""
+    norm_quote = _normalize_for_quote_match(quote)
+    if not norm_quote:
+        return False
+    norm_source = _normalize_for_quote_match(source_text)
+    if norm_quote in norm_source:
+        return True
+    # Allow quotes truncated with a trailing ellipsis if prefix matches verbatim.
+    if norm_quote.endswith("..."):
+        prefix = norm_quote[:-3].strip(" \"'").rstrip(".")
+        return bool(prefix) and len(prefix) >= _MIN_ELLIPSIS_PREFIX_LEN and prefix in norm_source
+    return False
+
+
 class CitationCheckRecord(BaseModel):
     """Per-citation validation record persisted to the `citations` table."""
 
@@ -84,7 +121,6 @@ def validate_citations(
     failure_reasons: list[str] = []
 
     for ordinal, draft in enumerate(draft_citations, start=1):
-        norm_quote = normalize_whitespace(draft.quote)
         if draft.tool_call_id is not None:
             tc = tool_by_id.get(draft.tool_call_id)
             if tc is None:
@@ -100,8 +136,7 @@ def validate_citations(
                 )
                 failure_reasons.append(f"Marker [{draft.marker}] references unknown tool_call_id.")
                 continue
-            norm_summary = normalize_whitespace(tc.summary)
-            is_valid = bool(norm_quote) and norm_quote in norm_summary
+            is_valid = _quote_matches_text(draft.quote, tc.summary)
             records.append(
                 CitationCheckRecord(
                     tool_call_id_str=str(draft.tool_call_id),
@@ -145,8 +180,7 @@ def validate_citations(
             failure_reasons.append(f"Marker [{draft.marker}] references unknown chunk_id.")
             continue
 
-        norm_chunk = normalize_whitespace(chunk.text)
-        is_valid = bool(norm_quote) and norm_quote in norm_chunk
+        is_valid = _quote_matches_text(draft.quote, chunk.text)
         records.append(
             CitationCheckRecord(
                 chunk_id_str=str(draft.chunk_id),
