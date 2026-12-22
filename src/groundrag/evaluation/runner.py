@@ -8,6 +8,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from groundrag.errors import ExternalServiceError
 from groundrag.evaluation.answer_metrics import (
     compute_abstention_rates,
     evaluate_abstention,
@@ -234,18 +235,47 @@ class EvalRunner:
         max_k = max(config.k_values) if config.k_values else config.top_k
 
         for question in dataset.questions:
-            payload = await query_service.query(
-                QueryRequest(
-                    query=question.question,
-                    filters=RetrievalFilters(corpus=[config.corpus]),
-                    options=QueryOptions(
-                        top_k=min(20, config.top_k),
-                        mode=config.retrieval_mode,
-                        rerank=config.rerank,
-                        collection_name=collection_name,
-                    ),
+            try:
+                payload = await query_service.query(
+                    QueryRequest(
+                        query=question.question,
+                        filters=RetrievalFilters(corpus=[config.corpus]),
+                        options=QueryOptions(
+                            top_k=min(20, config.top_k),
+                            mode=config.retrieval_mode,
+                            rerank=config.rerank,
+                            collection_name=collection_name,
+                        ),
+                    )
                 )
-            )
+            except ExternalServiceError as exc:
+                results.append(
+                    EvalResultRecord(
+                        qid=question.qid,
+                        question_id=qid_map.get(question.qid),
+                        agent_run_id=None,
+                        answerable=question.answerable,
+                        category=question.category,
+                        retrieved_chunk_ids=(),
+                        retrieval_hits=(),
+                        recall_at_k={str(k): 0.0 for k in config.k_values},
+                        mrr=0.0,
+                        ndcg=0.0,
+                        faithfulness=None,
+                        citation_precision=None,
+                        citation_coverage=None,
+                        answer_correct=None,
+                        abstained=True,
+                        abstention_correct=evaluate_abstention(
+                            answerable=question.answerable,
+                            abstained=True,
+                        ),
+                        latency_ms=0,
+                        cost_usd=0.0,
+                        judge_rationale=f"Agent ExternalServiceError: {exc}",
+                    )
+                )
+                continue
             trace = await query_service.get_run_trace(payload.run_id)
             attempt1_chunks = [p.chunk_id for p in trace.retrieved_passages if p.attempt == 1]
             chunk_ids = tuple(attempt1_chunks)

@@ -104,18 +104,25 @@ async def generate_structured_with_retry[T: BaseModel](
     user: str,
     schema: type[T],
     params: LLMParams,
-    max_retries: int = 1,
+    max_retries: int = 2,
 ) -> LLMResult[T]:
     """Call `LLMClient.generate_structured` with bounded retry on validation/service failure."""
     last_exc: Exception | None = None
-    attempts = max(1, max_retries + 1)
-    for _ in range(attempts):
+    attempts = max(1, max_retries + 1, 3 if max_retries > 0 else 1)
+    for attempt_idx in range(attempts):
+        attempt_params = (
+            params
+            if attempt_idx == 0
+            else params.model_copy(
+                update={"temperature": min(1.0, max(params.temperature, 0.2 * attempt_idx))}
+            )
+        )
         try:
             return await llm.generate_structured(
                 system=system,
                 user=user,
                 schema=schema,
-                params=params,
+                params=attempt_params,
             )
         except (ExternalServiceError, ValidationError) as exc:
             last_exc = exc

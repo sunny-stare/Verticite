@@ -25,7 +25,10 @@ async def generate_node(state: AgentState, deps: AgentDeps) -> dict[str, object]
     tool_calls = state.get("tool_calls", [])
     feedback = state.get("validation_feedback", "")
     feedback_block = (
-        f"Previous citation validation failed: {feedback}. Fix all citation errors.\n"
+        f"<validation_error>\nPrevious draft failed citation validation: {feedback}\n"
+        "Rewrite `answer` and `citations` so every inline [n] marker inside `answer` "
+        "EXACTLY matches a unique `citations[].marker` and every `quote` is a verbatim "
+        "substring of its passage.\n</validation_error>\n\n"
         if feedback
         else ""
     )

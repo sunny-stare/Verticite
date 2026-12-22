@@ -7,7 +7,7 @@ from typing import TypeVar
 
 import httpx
 from pydantic import BaseModel, SecretStr
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import RetryCallState, retry, retry_if_exception_type, stop_after_attempt
 
 from groundrag.errors import ConfigError, ExternalServiceError
 from groundrag.llm.base import LLMParams, LLMResult
@@ -27,6 +27,27 @@ OPENAI_COMPAT_PRICING_USD_PER_M: dict[str, tuple[float, float]] = {
 
 class _RetryableHTTPError(Exception):
     """Internal marker for transient OpenAI-compatible HTTP errors."""
+
+    def __init__(self, message: str, *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _parse_retry_after(header_val: str | None) -> float | None:
+    if not header_val:
+        return None
+    try:
+        return float(header_val.strip())
+    except ValueError:
+        return None
+
+
+def _wait_with_retry_after(retry_state: RetryCallState) -> float:
+    exc = retry_state.outcome.exception() if retry_state.outcome else None
+    if isinstance(exc, _RetryableHTTPError) and exc.retry_after is not None:
+        return min(max(exc.retry_after, 0.5), 65.0)
+    exp: float = 1.0 * (2 ** max(0, retry_state.attempt_number - 1))
+    return min(exp, 30.0)
 
 
 def estimate_openai_compat_cost_usd(
@@ -81,28 +102,33 @@ class OpenAICompatLLMClient:
             f"{system}\n\nReturn a single JSON object conforming strictly to this JSON Schema:\n"
             f"{schema_json}"
         )
+        is_nemotron = "nemotron" in resolved_model.lower()
+        effective_max_tokens = max(params.max_tokens, 2048) if is_nemotron else params.max_tokens
+        effective_timeout = min(params.timeout_s, 30.0) if is_nemotron else params.timeout_s
         body: dict[str, object] = {
             "model": resolved_model,
             "temperature": params.temperature,
-            "max_tokens": params.max_tokens,
+            "max_tokens": effective_max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": augmented_system},
                 {"role": "user", "content": user},
             ],
         }
+        if is_nemotron:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
         headers: dict[str, str] = {"content-type": "application/json"}
         secret = self._api_key.get_secret_value().strip()
         if secret:
             headers["authorization"] = f"Bearer {secret}"
 
-        raw = await self._post_with_retry(body=body, headers=headers, timeout_s=params.timeout_s)
+        raw = await self._post_with_retry(body=body, headers=headers, timeout_s=effective_timeout)
         return self._parse_response(raw=raw, schema=schema, model=resolved_model)
 
     @retry(
         retry=retry_if_exception_type(_RetryableHTTPError),
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=0.5, min=0.5, max=4.0),
+        stop=stop_after_attempt(8),
+        wait=_wait_with_retry_after,
         reraise=True,
     )
     async def _post_with_retry(
@@ -124,8 +150,13 @@ class OpenAICompatLLMClient:
             raise _RetryableHTTPError(str(exc)) from exc
 
         if response.status_code in _HTTP_RETRY_STATUSES:
-            _log.warning("openai_compat_retryable_status", status_code=response.status_code)
-            raise _RetryableHTTPError(f"HTTP {response.status_code}")
+            retry_after = _parse_retry_after(response.headers.get("retry-after"))
+            _log.warning(
+                "openai_compat_retryable_status",
+                status_code=response.status_code,
+                retry_after=retry_after,
+            )
+            raise _RetryableHTTPError(f"HTTP {response.status_code}", retry_after=retry_after)
         if response.status_code >= httpx.codes.BAD_REQUEST:
             _log.warning("openai_compat_http_error", status_code=response.status_code)
             raise ExternalServiceError(f"OpenAI-compat API returned HTTP {response.status_code}")

@@ -190,6 +190,45 @@ async def test_openai_compat_client_happy_path_and_errors() -> None:
         )
 
 
+async def test_openai_compat_retries_429_with_retry_after() -> None:
+    attempts = 0
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(
+                429, headers={"retry-after": "0.01"}, json={"error": "rate_limit"}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps({"label": "ok", "score": 1})}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            },
+        )
+
+    http = httpx.AsyncClient(
+        base_url="https://api.example.com/v1",
+        transport=httpx.MockTransport(_handler),
+    )
+    llm = OpenAICompatLLMClient(
+        base_url="https://api.example.com/v1",
+        api_key=SecretStr("test-key"),
+        model="gpt-oss-120b",
+        http_client=http,
+    )
+    res = await llm.generate_structured(
+        system="sys",
+        user="usr",
+        schema=_SampleOut,
+        params=LLMParams(),
+    )
+    await http.aclose()
+    assert res.parsed == _SampleOut(label="ok", score=1)
+    assert attempts == 2
+
+
 def test_build_llm_client_factory() -> None:
     fake = build_llm_client(
         LLMProvider.FAKE,

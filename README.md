@@ -33,7 +33,14 @@ On the 45 answerable questions in the PostgreSQL 16 benchmark, hybrid search ret
 
 The benchmark pairs questions with source passages labeled before retrieval tuning. These recorded runs used real embeddings, 400-token chunks with 50-token overlap, and ten results per query at commit `4ead94d`. [Evaluation dataset](eval/datasets/pg16-docs/1.0.0/README.md) · [Full retrieval comparison](docs/results/m5-retrieval-comparison.md) · [Retrieval configuration decision](docs/adr/0008-default-retrieval-config.md)
 
-The separate agent benchmark uses a deterministic fake generator and embedder to exercise the pipeline. It recorded abstentions on two of ten unanswerable questions. Live-model answer quality remains a separate evaluation. [Agent comparison](docs/results/m8-agent-comparison.md) · [Documented failure cases](docs/failure-cases.md)
+The live full-pipeline agent benchmark (`pg16-docs` 37-page corpus, 55 questions: 45 answerable + 10 unanswerable) ran on AWS EC2 with `nvidia/nemotron-3.5-lightning-30b-a3b` (generator, NVIDIA NIM) and `gemini-3.5-flash-lite` (separate judge family, Google Gemini) using `generate-v3`:
+
+| Agent config | R@5 | MRR | Faithfulness (95% CI) | Correctness (95% CI) | Unans. Abstain | False Abstain | p50 / p95 (ms) | $/query* |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense BGE (`3c54ee92`)** | 73.3% | 0.680 | 0.859 [0.750, 0.964] | 1.000 [1.000, 1.000] | 100.0% | 64.4% | 7,106 / 55,004 | $0.0386 |
+| Hybrid BGE + BM25 (`8c3317a0`) | 95.6% | 0.891 | 0.797 [0.670, 0.917] | 0.960 [0.880, 1.000] | 100.0% | 44.4% | 7,958 / 18,176 | $0.0478 |
+
+\*Conservative unknown-model fallback pricing (`$5/$20` per 1M tokens) applied to NVIDIA NIM generator calls; actual hosted cost is lower. \*\*`dense` run included `8/55` Gemini `429` timeouts at the 55s per-question cap; `hybrid` completed `55/55` with `0` errors. `strict_abstain` and `rerank` agent configs are pending Gemini free-tier quota reset. [Agent comparison](docs/results/m8-agent-comparison.md) · [Documented failure cases](docs/failure-cases.md)
 
 ## How an answer is built
 

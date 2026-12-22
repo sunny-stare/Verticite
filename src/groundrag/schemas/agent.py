@@ -203,11 +203,23 @@ class DraftCitation(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    marker: int = Field(ge=1)
-    chunk_id: UUID | None = None
+    marker: int = Field(
+        ge=1,
+        description="Unique integer matching the exact inline [n] marker written in `answer`.",
+    )
+    chunk_id: UUID | None = Field(
+        default=None,
+        description="Exact UUID from the cited <passage chunk_id='...'> element.",
+    )
     tool_call_id: UUID | None = None
-    quote: str = Field(min_length=1)
-    claim_text: str = ""
+    quote: str = Field(
+        min_length=1,
+        description="Verbatim word-for-word substring copied from the cited passage text.",
+    )
+    claim_text: str = Field(
+        default="",
+        description="Specific claim from `answer` supported by this quote.",
+    )
 
     @model_validator(mode="after")
     def _validate_target(self) -> Self:
@@ -232,8 +244,17 @@ class GenerateOutput(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    answer: str = Field(min_length=1)
-    citations: tuple[DraftCitation, ...] = ()
+    answer: str = Field(
+        min_length=1,
+        description=(
+            "Answer prose containing inline bracketed markers like [1], [2] whose exact "
+            "integer set matches `citations[].marker`."
+        ),
+    )
+    citations: tuple[DraftCitation, ...] = Field(
+        default=(),
+        description="Non-empty list of citations; every marker must appear inline in `answer`.",
+    )
 
 
 # --- Trace & Run API response schemas ---
