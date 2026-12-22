@@ -38,9 +38,9 @@ The live full-pipeline agent benchmark (`pg16-docs` 37-page corpus, 55 questions
 | Agent config | R@5 | MRR | Faithfulness (95% CI) | Correctness (95% CI) | Unans. Abstain | False Abstain | p50 / p95 (ms) | $/query* |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Dense BGE (`3c54ee92`)** | 73.3% | 0.680 | 0.859 [0.750, 0.964] | 1.000 [1.000, 1.000] | 100.0% | 64.4% | 7,106 / 55,004 | $0.0386 |
-| Hybrid BGE + BM25 (`8c3317a0`) | 95.6% | 0.891 | 0.797 [0.670, 0.917] | 0.960 [0.880, 1.000] | 100.0% | 44.4% | 7,958 / 18,176 | $0.0478 |
+| Hybrid BGE + BM25 (`cedfc4ee`, entailment) | 95.6% | 0.902 | 0.863 [0.777, 0.933] | 1.000 [1.000, 1.000] | 100.0% | 31.1% | 8,478 / 29,764 | $0.0453 |
 
-\*Conservative unknown-model fallback pricing (`$5/$20` per 1M tokens) applied to NVIDIA NIM generator calls; actual hosted cost is lower. \*\*`dense` run included `8/55` Gemini `429` timeouts at the 55s per-question cap; `hybrid` completed `55/55` with `0` errors. `strict_abstain` and `rerank` agent configs are pending Gemini free-tier quota reset. [Agent comparison](docs/results/m8-agent-comparison.md) · [Documented failure cases](docs/failure-cases.md)
+\*Conservative unknown-model fallback pricing (`$5/$20` per 1M tokens) applied to NVIDIA NIM generator calls; actual hosted cost is lower. \*\*`dense` baseline included `8/55` Gemini `429` timeouts at the 55s per-question cap; `hybrid` (`16db5cd`, `entailment_check=true`) completed `55/55` with `0` errors (`nDCG@5=0.907`, `31/31` answered correct). `strict_abstain` and `rerank` agent configs are pending next run. [Agent comparison](docs/results/m8-agent-comparison.md) · [Documented failure cases](docs/failure-cases.md)
 
 ## How an answer is built
 

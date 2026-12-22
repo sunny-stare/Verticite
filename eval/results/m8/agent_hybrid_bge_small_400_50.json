@@ -1,47 +1,47 @@
 {
-  "run_id": "8c3317a0-054c-402f-8caf-b1bcb07c7b6b",
+  "run_id": "cedfc4ee-dcdb-42cf-b0ef-d80c021053ba",
   "dataset_id": "606aca45-f390-44fe-965a-4dfcb896a5ae",
   "experiment_name": "agent_hybrid_bge_small_400_50",
   "dataset_name": "pg16-docs",
   "dataset_version": "1.0.0",
-  "git_sha": "unknown",
+  "git_sha": "16db5cd",
   "status": "completed",
   "config": {
-    "experiment_name": "agent_hybrid_bge_small_400_50",
-    "dataset_name": "pg16-docs",
-    "dataset_version": "1.0.0",
-    "dataset_path": "eval/datasets/pg16-docs/1.0.0",
-    "corpus": "pg16-docs",
-    "corpora_dir": "corpora",
-    "chunking": {
-      "strategy": "heading_aware",
-      "chunk_size_tokens": 400,
-      "overlap_tokens": 50,
-      "params": {}
-    },
-    "dense_model": "BAAI/bge-small-en-v1.5",
-    "sparse_model": "Qdrant/bm25",
-    "reranker_model": null,
-    "retrieval_mode": "hybrid",
-    "rerank": false,
+    "mode": "full_pipeline",
+    "seed": 42,
     "top_k": 5,
-    "k_prefetch": 30,
+    "corpus": "pg16-docs",
+    "rerank": false,
+    "chunking": {
+      "params": {},
+      "strategy": "heading_aware",
+      "overlap_tokens": 50,
+      "chunk_size_tokens": 400
+    },
     "k_values": [
       1,
       3,
       5
     ],
-    "overlap_threshold": 0.5,
-    "min_score_threshold": 0.0,
-    "min_chunks_for_evidence": 1,
-    "bootstrap_resamples": 500,
-    "seed": 42,
-    "dataset_content_hash": "204766c7f93178d3c2b4f4bcaab774eae0746ed33d67c51cd9f77ea4112ff7ff",
-    "mode": "full_pipeline",
-    "is_fake_smoke": false,
     "llm_model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "k_prefetch": 30,
+    "corpora_dir": "corpora",
+    "dense_model": "BAAI/bge-small-en-v1.5",
     "judge_model": "gemini-3.5-flash-lite",
-    "concurrency": 4
+    "dataset_name": "pg16-docs",
+    "dataset_path": "eval/datasets/pg16-docs/1.0.0",
+    "sparse_model": "Qdrant/bm25",
+    "is_fake_smoke": false,
+    "reranker_model": null,
+    "retrieval_mode": "hybrid",
+    "dataset_version": "1.0.0",
+    "experiment_name": "agent_hybrid_bge_small_400_50",
+    "entailment_check": true,
+    "overlap_threshold": 0.5,
+    "bootstrap_resamples": 500,
+    "min_score_threshold": 0.0,
+    "dataset_content_hash": "204766c7f93178d3c2b4f4bcaab774eae0746ed33d67c51cd9f77ea4112ff7ff",
+    "min_chunks_for_evidence": 1
   },
   "metrics": {
     "question_count": 55,
@@ -49,9 +49,9 @@
     "unanswerable_count": 10,
     "recall_at_k": {
       "1": {
-        "mean": 0.8444444444444444,
-        "ci_low": 0.7111111111111111,
-        "ci_high": 0.9333333333333333
+        "mean": 0.8666666666666667,
+        "ci_low": 0.7777777777777778,
+        "ci_high": 0.9555555555555556
       },
       "3": {
         "mean": 0.9333333333333333,
@@ -66,9 +66,9 @@
     },
     "hit_rate_at_k": {
       "1": {
-        "mean": 0.8444444444444444,
-        "ci_low": 0.7111111111111111,
-        "ci_high": 0.9333333333333333
+        "mean": 0.8666666666666667,
+        "ci_low": 0.7777777777777778,
+        "ci_high": 0.9555555555555556
       },
       "3": {
         "mean": 0.9333333333333333,
@@ -82,78 +82,78 @@
       }
     },
     "mrr": {
-      "mean": 0.8907407407407408,
-      "ci_low": 0.8,
-      "ci_high": 0.9555555555555556
+      "mean": 0.9018518518518519,
+      "ci_low": 0.8166666666666667,
+      "ci_high": 0.9666666666666667
     },
     "ndcg_at_k": {
       "5": {
-        "mean": 0.8985914002567383,
-        "ci_low": 0.8105048807135626,
-        "ci_high": 0.9582936138508823
+        "mean": 0.9067929612884837,
+        "ci_low": 0.8269080027770535,
+        "ci_high": 0.9695762167460324
       }
     },
-    "latency_p50_ms": 7958.0,
-    "latency_p95_ms": 18175.799999999996,
+    "latency_p50_ms": 8478.0,
+    "latency_p95_ms": 29763.9,
     "by_category": {
       "indexes": {
+        "mrr": 0.9666666666666667,
         "count": 15.0,
-        "recall_at_5": 1.0,
-        "mrr": 1.0
+        "recall_at_5": 1.0
       },
       "maintenance": {
+        "mrr": 1.0,
         "count": 3.0,
-        "recall_at_5": 1.0,
-        "mrr": 1.0
-      },
-      "mvcc_locking": {
-        "count": 9.0,
-        "recall_at_5": 0.8888888888888888,
-        "mrr": 0.7037037037037037
-      },
-      "query_planning": {
-        "count": 8.0,
-        "recall_at_5": 1.0,
-        "mrr": 0.90625
+        "recall_at_5": 1.0
       },
       "replication": {
+        "mrr": 0.9,
         "count": 10.0,
-        "recall_at_5": 0.9,
-        "mrr": 0.85
+        "recall_at_5": 0.9
+      },
+      "mvcc_locking": {
+        "mrr": 0.7592592592592592,
+        "count": 9.0,
+        "recall_at_5": 0.8888888888888888
+      },
+      "query_planning": {
+        "mrr": 0.90625,
+        "count": 8.0,
+        "recall_at_5": 1.0
       }
     },
     "answer_metrics": {
       "faithfulness": {
-        "mean": 0.7966666666666667,
-        "ci_low": 0.67,
-        "ci_high": 0.9166666666666667
+        "mean": 0.8629032258064516,
+        "ci_low": 0.7774193548387097,
+        "ci_high": 0.9327956989247312
       },
       "citation_precision": {
-        "mean": 0.8861111111111111,
-        "ci_low": 0.7833333333333333,
-        "ci_high": 0.9666666666666667
+        "mean": 0.8837719298245614,
+        "ci_low": 0.7894736842105263,
+        "ci_high": 0.9605263157894737
       },
       "citation_coverage": {
-        "mean": 0.6566666666666667,
-        "ci_low": 0.54,
-        "ci_high": 0.77
+        "mean": 0.6231182795698925,
+        "ci_low": 0.5155913978494623,
+        "ci_high": 0.7247311827956989
       },
       "answer_correctness": {
-        "mean": 0.96,
-        "ci_low": 0.88,
+        "mean": 1.0,
+        "ci_low": 1.0,
         "ci_high": 1.0
       },
       "unanswerable_abstain_rate": 1.0,
-      "false_abstain_rate": 0.4444444444444444,
-      "total_cost_usd": 2.627927,
-      "cost_per_query_usd": 0.04778
+      "false_abstain_rate": 0.3111111111111111,
+      "total_cost_usd": 2.493071,
+      "cost_per_query_usd": 0.045329
     }
   },
   "results": [
     {
       "qid": "pg16-01",
       "question_id": "92687954-0c19-464d-8a28-d06e619070f2",
-      "agent_run_id": "7cc80fd0-4031-4e71-9710-7759b1048beb",
+      "agent_run_id": "c72862df-22db-4289-86b2-d5388c2c4762",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -177,20 +177,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": 0.3333333333333333,
-      "citation_precision": 1.0,
-      "citation_coverage": 0.3333333333333333,
-      "answer_correct": true,
-      "abstained": false,
-      "abstention_correct": true,
-      "latency_ms": 14151,
-      "cost_usd": 0.035456,
-      "judge_rationale": "The candidate answer accurately lists all the built-in index types (B-tree, Hash, GiST, SP-GiST, GIN, BRIN) and correctly notes that bloom is an extension, which aligns with the reference answer and PostgreSQL documentation."
+      "faithfulness": null,
+      "citation_precision": null,
+      "citation_coverage": null,
+      "answer_correct": null,
+      "abstained": true,
+      "abstention_correct": false,
+      "latency_ms": 19154,
+      "cost_usd": 0.064095,
+      "judge_rationale": null
     },
     {
       "qid": "pg16-02",
       "question_id": "648312cb-bea7-41cf-b6b4-c4496d245a8c",
-      "agent_run_id": "b410f033-95be-4b6a-a666-6b36cb5b8d75",
+      "agent_run_id": "d6a48756-188d-4558-a662-54f666260c24",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -220,14 +220,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 13984,
-      "cost_usd": 0.035683,
-      "judge_rationale": "The candidate answer accurately identifies B-tree as the default index type created by CREATE INDEX in PostgreSQL, matching the reference answer."
+      "latency_ms": 34682,
+      "cost_usd": 0.035393,
+      "judge_rationale": "The candidate answer correctly identifies the default index type as B-tree, matching the reference answer."
     },
     {
       "qid": "pg16-03",
       "question_id": "597c0e2e-1465-425c-8895-980617fbe773",
-      "agent_run_id": "eed062a3-40e6-4a3f-806c-189e8caeb582",
+      "agent_run_id": "0846a201-cd4f-4957-8e79-c79cd8811c53",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -257,14 +257,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 15479,
-      "cost_usd": 0.04001,
-      "judge_rationale": "The candidate answer accurately captures the main points from the reference answer (constant pattern anchored to the start of the string, special operator class for non-C locales) and adds correct, relevant details regarding ILIKE and regular expression operators."
+      "latency_ms": 6653,
+      "cost_usd": 0.039888,
+      "judge_rationale": "The candidate answer accurately includes all key facts from the reference answer (constant pattern anchored to the start of the string, and mention of the special operator class for non-C locales) while correctly expanding with valid additional details from PostgreSQL documentation."
     },
     {
       "qid": "pg16-04",
       "question_id": "d97c866d-fdb0-4811-94ef-eaaba61c01a3",
-      "agent_run_id": "985c1450-150a-44bd-ae2a-2e5ef0053987",
+      "agent_run_id": "b654316c-496f-42ff-94c8-fbb8218589c3",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -294,14 +294,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 14290,
-      "cost_usd": 0.045457,
-      "judge_rationale": "The candidate answer accurately explains that table rows are visited in physical heap order based on the bitmap layout, which discards the original index sort order, matching the key facts of the reference answer."
+      "latency_ms": 9917,
+      "cost_usd": 0.045319,
+      "judge_rationale": "The candidate answer accurately explains that the bitmap index scan loses the sort order because rows are visited in physical heap order according to the bitmap layout, matching the reference answer."
     },
     {
       "qid": "pg16-05",
       "question_id": "2f59204b-ba7a-4ef9-9285-e9046359eb3a",
-      "agent_run_id": "7207cf0c-6687-4a15-85ed-89645d1e4604",
+      "agent_run_id": "f4534cb0-7e3b-4848-90bd-3cfdeeaad390",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -326,19 +326,19 @@
       "mrr": 1.0,
       "ndcg": 1.0,
       "faithfulness": null,
-      "citation_precision": null,
+      "citation_precision": 0.3333333333333333,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 15536,
-      "cost_usd": 0.07469,
+      "latency_ms": 9364,
+      "cost_usd": 0.0666,
       "judge_rationale": null
     },
     {
       "qid": "pg16-06",
       "question_id": "955a9a15-9750-43b2-a02d-7fa10b990071",
-      "agent_run_id": "afcc5910-a537-4c09-a79d-241dfc3738df",
+      "agent_run_id": "a3d6c15d-11a6-4302-8b24-fa70e66383e6",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -368,14 +368,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 19335,
-      "cost_usd": 0.073305,
+      "latency_ms": 9015,
+      "cost_usd": 0.06599,
       "judge_rationale": null
     },
     {
       "qid": "pg16-07",
       "question_id": "cf60d10d-8667-4c49-8e95-971920e201f3",
-      "agent_run_id": "80c0601b-bf26-4e6c-b8e7-3dd9785e2655",
+      "agent_run_id": "e15b2c26-7558-4b76-ac98-d40a1c82fb10",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -405,51 +405,51 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 7885,
-      "cost_usd": 0.040332,
-      "judge_rationale": "The candidate answer accurately conveys the key fact from the reference answer that GIN index entries store only part of the original data value, which prevents index-only scans."
+      "latency_ms": 15237,
+      "cost_usd": 0.038151,
+      "judge_rationale": "The candidate answer accurately captures the core reason from the reference answer (that GIN index entries store only part of the original data value) and appropriately explains why this prevents index-only scans."
     },
     {
       "qid": "pg16-08",
       "question_id": "0105374e-ac1f-48d2-9b4e-23ff5bd95377",
-      "agent_run_id": "fa20d9b4-26cb-47f1-9302-9438abb8baeb",
+      "agent_run_id": "a276ce63-b5e9-4e41-9471-871665fb0f0a",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
-        "882ab548-f571-4bd2-bb50-b8c02bf7b503",
         "6092e6ea-315e-4e06-b478-fc7d5700d502",
+        "882ab548-f571-4bd2-bb50-b8c02bf7b503",
         "b8cebb79-9dac-473a-ab07-b7128587ca87",
         "de6349f8-8b49-4c23-b403-c5386b349ec4",
         "f7a71800-48cb-4a97-a8a4-b8bc06248e20"
       ],
       "retrieval_hits": [
-        true,
         false,
+        true,
         false,
         false,
         false
       ],
       "recall_at_k": {
-        "1": 1.0,
+        "1": 0.0,
         "3": 1.0,
         "5": 1.0
       },
-      "mrr": 1.0,
-      "ndcg": 1.0,
+      "mrr": 0.5,
+      "ndcg": 0.6309297535714575,
       "faithfulness": null,
-      "citation_precision": 0.3333333333333333,
+      "citation_precision": null,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 10042,
-      "cost_usd": 0.074445,
+      "latency_ms": 16700,
+      "cost_usd": 0.081975,
       "judge_rationale": null
     },
     {
       "qid": "pg16-09",
       "question_id": "f618e8c3-704b-414e-98bd-fbb04b138466",
-      "agent_run_id": "970223cd-95a5-43d6-8348-f8acca717475",
+      "agent_run_id": "c3065db6-f597-4738-bc2a-337f679369f7",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -479,20 +479,20 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 4667,
-      "cost_usd": 0.039915,
-      "judge_rationale": "The candidate answer accurately captures the key points from the reference answer: queries for common values don't use the index, excluding them shrinks the index size, and it speeds up both queries and updates."
+      "latency_ms": 4328,
+      "cost_usd": 0.039557,
+      "judge_rationale": "The candidate answer accurately captures the key points of the reference answer: that queries for common values don't use the index anyway, excluding them shrinks the index size, and this speeds up both queries and updates."
     },
     {
       "qid": "pg16-10",
       "question_id": "dcb1809f-c770-4827-bb60-d0bb74c91a88",
-      "agent_run_id": "6564bb7c-5351-4741-b8be-83685fe9c442",
+      "agent_run_id": "6ca4b0d3-2259-4438-b254-6c3efddb5590",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
         "3adccd06-0812-477e-a77a-6db19f508c8d",
-        "19e808db-3518-43a5-82fe-c9be95511ea9",
         "bcf98623-88fb-4846-8090-3d2853e05430",
+        "19e808db-3518-43a5-82fe-c9be95511ea9",
         "6092e6ea-315e-4e06-b478-fc7d5700d502",
         "964fd993-41b7-44e6-b00a-c481f00d0f72"
       ],
@@ -511,19 +511,19 @@
       "mrr": 1.0,
       "ndcg": 1.0,
       "faithfulness": null,
-      "citation_precision": null,
+      "citation_precision": 0.5,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 8094,
-      "cost_usd": 0.066945,
+      "latency_ms": 27410,
+      "cost_usd": 0.06745,
       "judge_rationale": null
     },
     {
       "qid": "pg16-11",
       "question_id": "8c9d9cef-6325-475e-a0c6-3a5ae1d81f6c",
-      "agent_run_id": "4b062429-db96-438b-b864-fc3474d29fcf",
+      "agent_run_id": "8450a606-e76f-49b3-a3c0-15de972912a1",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -549,24 +549,24 @@
       "ndcg": 1.0,
       "faithfulness": 1.0,
       "citation_precision": 1.0,
-      "citation_coverage": 1.0,
+      "citation_coverage": 0.4,
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 8059,
-      "cost_usd": 0.040172,
-      "judge_rationale": "The candidate answer accurately explains that by default PostgreSQL allows multiple NULL values in a unique index (treating them as distinct), while the NULLS NOT DISTINCT option treats NULL values as equal and restricts them to at most one, which matches the reference answer."
+      "latency_ms": 7933,
+      "cost_usd": 0.039198,
+      "judge_rationale": "The candidate answer accurately explains that by default PostgreSQL allows multiple NULL values in a unique index (treating them as distinct), while the NULLS NOT DISTINCT option treats NULL values as equal and rejects duplicates."
     },
     {
       "qid": "pg16-12",
       "question_id": "49b7a405-e07b-4700-aa07-db5a146424f1",
-      "agent_run_id": "36d10074-b430-4b15-a2ed-f4576886abaa",
+      "agent_run_id": "24acd338-e47d-477c-bcfe-bfa12d7560c8",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
         "cba90f19-98ed-447a-8169-0ac891a5cfcb",
-        "17a3e839-8c96-41dc-a6e4-47cac6fa4ddb",
         "660f661e-5876-4a1d-b8c8-df5e9045c5ab",
+        "17a3e839-8c96-41dc-a6e4-47cac6fa4ddb",
         "1be4f73f-440a-431a-9ee5-8683467e3317",
         "6092e6ea-315e-4e06-b478-fc7d5700d502"
       ],
@@ -584,20 +584,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": null,
-      "citation_precision": null,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 10789,
-      "cost_usd": 0.07734,
-      "judge_rationale": null
+      "faithfulness": 0.4,
+      "citation_precision": 1.0,
+      "citation_coverage": 0.4,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 17872,
+      "cost_usd": 0.043536,
+      "judge_rationale": "The candidate answer accurately conveys that only B-tree indexes can return rows in sorted order for ORDER BY, which matches the reference answer while providing additional correct context."
     },
     {
       "qid": "pg16-13",
       "question_id": "b8350933-9044-4b82-baf5-2db2db1dfea4",
-      "agent_run_id": "3231492b-8673-4b2a-8cbe-d31e9704f3cd",
+      "agent_run_id": "1df12306-0a20-4504-b3fc-b58cc24fa43a",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -627,22 +627,22 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 2532,
-      "cost_usd": 0.033921,
+      "latency_ms": 3503,
+      "cost_usd": 0.033619,
       "judge_rationale": "The candidate answer accurately and concisely conveys the same fact as the reference answer."
     },
     {
       "qid": "pg16-14",
       "question_id": "49d7b2f1-c677-4d4a-b010-98438621f471",
-      "agent_run_id": "b5d898ad-6b50-4d89-8ac0-ca074d3fdefd",
+      "agent_run_id": "d3913f38-688e-4d24-936e-35ff50563596",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
         "a67539bc-9871-401a-bd95-c3d5ab8ed27d",
-        "964fd993-41b7-44e6-b00a-c481f00d0f72",
         "34eb8307-4987-4e81-a16b-ae5d2d535b76",
-        "f8684cd8-d29c-4f51-b493-f040cbcb6f17",
-        "3bd7ac8f-24f8-43b0-a8fe-2c03bb9dc1e9"
+        "964fd993-41b7-44e6-b00a-c481f00d0f72",
+        "3bd7ac8f-24f8-43b0-a8fe-2c03bb9dc1e9",
+        "f8684cd8-d29c-4f51-b493-f040cbcb6f17"
       ],
       "retrieval_hits": [
         true,
@@ -658,20 +658,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": 0.0,
+      "faithfulness": 1.0,
       "citation_precision": 1.0,
-      "citation_coverage": 0.75,
+      "citation_coverage": 1.0,
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 12235,
-      "cost_usd": 0.080496,
-      "judge_rationale": "The candidate answer correctly identifies that an operator class determines the operators used by the index, the basic sort ordering, and how comparisons are optimized, which aligns with and expands upon the reference answer without contradiction."
+      "latency_ms": 12461,
+      "cost_usd": 0.072193,
+      "judge_rationale": "The candidate answer accurately conveys that the operator class specifies the operators used by the index for a column and determines the basic sort ordering, matching the key facts of the reference answer while providing additional correct context about query behaviors."
     },
     {
       "qid": "pg16-15",
       "question_id": "e937571f-929e-4f1a-be04-04944e644dc7",
-      "agent_run_id": "31c900d0-1d92-40a6-83c7-6e783a07c397",
+      "agent_run_id": "493a4b19-4d2d-4a77-afab-eb080b02caec",
       "answerable": true,
       "category": "indexes",
       "retrieved_chunk_ids": [
@@ -701,14 +701,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 6599,
-      "cost_usd": 0.038616,
+      "latency_ms": 6008,
+      "cost_usd": 0.038236,
       "judge_rationale": "The candidate answer accurately identifies hash indexes as the index type that uses hash-bucket-level locks and can experience deadlocks, matching the reference answer."
     },
     {
       "qid": "pg16-16",
       "question_id": "3dac359e-f84f-471b-b7ba-372ea9b2a045",
-      "agent_run_id": "fc882812-efff-4749-8219-1714e828e845",
+      "agent_run_id": "e6ee5d44-447e-48ba-a56c-1c5a194f4dc2",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
@@ -716,7 +716,7 @@
         "37c1d6f2-5b40-427e-92d1-a73efb6d8975",
         "dcd724bf-1d4c-4ef7-8201-8e51980f3f21",
         "eff71444-b38c-4c2e-885e-5068476260c5",
-        "a67539bc-9871-401a-bd95-c3d5ab8ed27d"
+        "c71e6c9c-030f-4352-9c5a-d00c5a3c7dc5"
       ],
       "retrieval_hits": [
         true,
@@ -733,19 +733,19 @@
       "mrr": 1.0,
       "ndcg": 1.0,
       "faithfulness": null,
-      "citation_precision": 0.0,
+      "citation_precision": null,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 11159,
-      "cost_usd": 0.05687,
+      "latency_ms": 4398,
+      "cost_usd": 0.035475,
       "judge_rationale": null
     },
     {
       "qid": "pg16-17",
       "question_id": "4905fa96-776e-4e19-a58b-370d960f0827",
-      "agent_run_id": "c17a93a2-61cf-40ff-9a07-9eb2bb3ba70d",
+      "agent_run_id": "ea49599e-d12a-4441-b034-6d9d00d40892",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
@@ -775,20 +775,20 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 7958,
-      "cost_usd": 0.039897,
-      "judge_rationale": "The candidate answer correctly states that the very first line reports the estimated total execution cost, which matches the reference answer's explanation of the summary line for the topmost node."
+      "latency_ms": 16513,
+      "cost_usd": 0.062219,
+      "judge_rationale": "The candidate answer accurately identifies that the first line of the EXPLAIN output reports the estimated total execution cost for the topmost node, matching the reference answer."
     },
     {
       "qid": "pg16-18",
       "question_id": "7d76e2bf-9dbc-4894-b4d5-84c497d706be",
-      "agent_run_id": "5136e77f-67a7-42ae-b92c-508408e33748",
+      "agent_run_id": "bc76d92a-7004-41b7-bde8-64ce3facf69c",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
         "5a06f449-5be2-4eff-99c7-4b0f729653fc",
-        "37c1d6f2-5b40-427e-92d1-a73efb6d8975",
         "70ca4623-70b3-4f46-910e-753fc1c9fccf",
+        "37c1d6f2-5b40-427e-92d1-a73efb6d8975",
         "862a6bdf-2e6d-4fed-8516-c0ff12504668",
         "c626aa84-f116-49a6-85f6-517b9b0b4809"
       ],
@@ -806,20 +806,20 @@
       },
       "mrr": 0.25,
       "ndcg": 0.43067655807339306,
-      "faithfulness": null,
-      "citation_precision": null,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 27027,
-      "cost_usd": 0.08259,
-      "judge_rationale": null
+      "faithfulness": 1.0,
+      "citation_precision": 1.0,
+      "citation_coverage": 0.6666666666666666,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 6389,
+      "cost_usd": 0.046967,
+      "judge_rationale": "The candidate answer accurately captures the main points from the reference answer (that ANALYZE uses random samples) while providing additional accurate context about execution and measurement variations."
     },
     {
       "qid": "pg16-19",
       "question_id": "e08cf650-4192-43b3-be80-af4742d9605b",
-      "agent_run_id": "fdb498d7-6d8a-4906-9c39-8fce3b2e60aa",
+      "agent_run_id": "b77869a6-e54a-44a4-81f3-02372713646b",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
@@ -843,20 +843,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": 0.3333333333333333,
+      "faithfulness": 0.6666666666666666,
       "citation_precision": 1.0,
       "citation_coverage": 0.3333333333333333,
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 9663,
-      "cost_usd": 0.06485,
-      "judge_rationale": "The candidate answer accurately identifies that PostgreSQL stores total entry counts (reltuples) and disk page counts (relpages) in the pg_class system catalog, matching the reference answer while providing helpful additional context."
+      "latency_ms": 10338,
+      "cost_usd": 0.069345,
+      "judge_rationale": "The candidate answer accurately identifies the pg_class system catalog and the specific columns (reltuples and relpages) where PostgreSQL stores the entry counts and disk page counts, matching the reference answer while providing helpful additional context."
     },
     {
       "qid": "pg16-20",
       "question_id": "085e74ed-16bd-4c00-b778-c33264e1211b",
-      "agent_run_id": "7570c311-33fb-4b6b-be44-3f9f006139f1",
+      "agent_run_id": "ad4745fe-83fc-4565-a71e-ae2480a6b54c",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
@@ -886,14 +886,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 3545,
-      "cost_usd": 0.041888,
-      "judge_rationale": "The candidate answer accurately identifies the runtime parameter 'geqo_threshold' as requested in the reference answer."
+      "latency_ms": 4259,
+      "cost_usd": 0.041621,
+      "judge_rationale": "The candidate answer correctly identifies the parameter 'geqo_threshold' and explains its function in matching the reference answer and the core facts from PostgreSQL documentation."
     },
     {
       "qid": "pg16-21",
       "question_id": "7d580bd7-8b83-46b1-840d-f9f43518ab52",
-      "agent_run_id": "b77d8424-b242-4564-b328-530ca54a6336",
+      "agent_run_id": "4448e164-e2d6-4da8-9558-f413000c4a60",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
@@ -917,20 +917,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": 0.5,
+      "faithfulness": 0.0,
       "citation_precision": 1.0,
       "citation_coverage": 0.5,
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 6453,
-      "cost_usd": 0.040561,
-      "judge_rationale": "The candidate answer correctly explains that a multicolumn index on (x, y) cannot be effectively used for queries on y alone because the index is ordered primarily by x. It captures the key facts of the reference answer while providing accurate PostgreSQL indexing details."
+      "latency_ms": 7303,
+      "cost_usd": 0.058274,
+      "judge_rationale": "The candidate answer accurately explains why a multicolumn index on (x, y) cannot be used for a query on y alone, reflecting the principles of B-tree multicolumn indexes in PostgreSQL as described in the reference."
     },
     {
       "qid": "pg16-22",
       "question_id": "3eb2d3b6-d5d5-41bf-aab4-c41fc2189013",
-      "agent_run_id": "4a91faac-1a8e-4c7b-b68e-e22bb149313d",
+      "agent_run_id": "2dca880e-db2e-4d42-aaa8-54085666eb4f",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
@@ -960,14 +960,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 9067,
-      "cost_usd": 0.08009,
+      "latency_ms": 8527,
+      "cost_usd": 0.07907,
       "judge_rationale": null
     },
     {
       "qid": "pg16-23",
       "question_id": "c421c9d8-e4f4-47bc-b461-73fd769aa5a3",
-      "agent_run_id": "6e75444e-caea-42cd-b95e-d31a19b304a1",
+      "agent_run_id": "c4aadf37-4f3d-4d21-9833-8b1c7b6d9624",
       "answerable": true,
       "category": "query_planning",
       "retrieved_chunk_ids": [
@@ -991,20 +991,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": null,
-      "citation_precision": null,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 28104,
-      "cost_usd": 0.07861,
-      "judge_rationale": null
+      "faithfulness": 1.0,
+      "citation_precision": 1.0,
+      "citation_coverage": 0.3333333333333333,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 9235,
+      "cost_usd": 0.072963,
+      "judge_rationale": "The candidate answer accurately conveys that a matching index allows the database to retrieve the first n rows directly without scanning or sorting the entire table, matching the reference answer."
     },
     {
       "qid": "pg16-24",
       "question_id": "3101da96-7aa4-4476-a884-2e3c3b50eb66",
-      "agent_run_id": "fd273948-90dd-43ac-b35c-91e86373285b",
+      "agent_run_id": "df5227c2-c7d1-4d06-bfb2-a9a19c89e3d1",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
@@ -1034,14 +1034,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 5912,
-      "cost_usd": 0.034418,
-      "judge_rationale": "The candidate answer accurately explains that reads and writes do not block each other because locks acquired for reading do not conflict with locks acquired for writing, which matches the key facts in the reference answer."
+      "latency_ms": 29622,
+      "cost_usd": 0.034577,
+      "judge_rationale": "The candidate answer accurately conveys the core fact that read locks do not conflict with write locks, which is the exact reason provided in the reference answer."
     },
     {
       "qid": "pg16-25",
       "question_id": "d2972fc4-8e59-45e9-9723-c32b8b9ce8c9",
-      "agent_run_id": "adfcf4de-7c8c-4b96-9875-ee5d0ba3b3ea",
+      "agent_run_id": "a0be6fbc-0d62-44ae-8a10-08a7067801e4",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
@@ -1065,20 +1065,20 @@
       },
       "mrr": 0.0,
       "ndcg": 0.0,
-      "faithfulness": 0.6666666666666666,
-      "citation_precision": 1.0,
-      "citation_coverage": 0.6666666666666666,
-      "answer_correct": true,
-      "abstained": false,
-      "abstention_correct": true,
-      "latency_ms": 14791,
-      "cost_usd": 0.082926,
-      "judge_rationale": "The candidate answer accurately explains that PostgreSQL implements Serializable isolation using Serializable Snapshot Isolation (SSI), monitoring for read/write conflict patterns to prevent serialization anomalies without adding blocking beyond Repeatable Read."
+      "faithfulness": null,
+      "citation_precision": null,
+      "citation_coverage": null,
+      "answer_correct": null,
+      "abstained": true,
+      "abstention_correct": false,
+      "latency_ms": 57495,
+      "cost_usd": 0.080092,
+      "judge_rationale": null
     },
     {
       "qid": "pg16-26",
       "question_id": "9a4e26f6-f4cf-4dfa-9088-216f0899764b",
-      "agent_run_id": "3afef08c-b206-47e2-bd27-ddf4aedbbf6f",
+      "agent_run_id": "512336b8-6d1b-497c-a052-28338b5ed911",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
@@ -1103,26 +1103,26 @@
       "mrr": 1.0,
       "ndcg": 1.0,
       "faithfulness": null,
-      "citation_precision": 0.5,
+      "citation_precision": 0.0,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 6272,
-      "cost_usd": 0.064165,
+      "latency_ms": 8488,
+      "cost_usd": 0.060785,
       "judge_rationale": null
     },
     {
       "qid": "pg16-27",
       "question_id": "42092402-0254-4017-9711-dab4b0519e8c",
-      "agent_run_id": "61607f90-880c-44bd-8a79-653d288d90f4",
+      "agent_run_id": "83ab1e7a-563d-4ba2-9c50-45afaa91ddef",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
         "e116c384-e189-4c31-94f0-8d8537bc26e1",
         "0f2d4842-ede6-40b8-92b1-c2ca445e7b82",
-        "e13113da-b70b-45ca-83a0-039d4e770774",
         "3005d012-ef5c-43fb-a955-80b17a6d0eb6",
+        "e13113da-b70b-45ca-83a0-039d4e770774",
         "fa581490-d28a-42b0-80c5-ad4620f20f00"
       ],
       "retrieval_hits": [
@@ -1145,14 +1145,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 5877,
-      "cost_usd": 0.058714,
-      "judge_rationale": "The candidate answer accurately states that Repeatable Read is the strictest supported isolation level on hot standby servers, aligning with the reference answer."
+      "latency_ms": 12336,
+      "cost_usd": 0.036389,
+      "judge_rationale": "The candidate answer correctly identifies 'Repeatable Read' as the strictest transaction isolation level supported on hot standby servers, matching the reference answer."
     },
     {
       "qid": "pg16-28",
       "question_id": "2152a4f5-9249-4c18-ae0a-a97a311bf859",
-      "agent_run_id": "245ccd4d-cc5b-4388-a2fb-b4f665f62ba6",
+      "agent_run_id": "8667a4f2-e689-4d06-a608-87b75e325255",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
@@ -1182,19 +1182,19 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 2963,
-      "cost_usd": 0.036521,
-      "judge_rationale": "The candidate answer correctly identifies the pg_locks system view as requested by the reference answer."
+      "latency_ms": 5452,
+      "cost_usd": 0.036193,
+      "judge_rationale": "The candidate answer accurately identifies the pg_locks system view as requested in the reference answer."
     },
     {
       "qid": "pg16-29",
       "question_id": "70d1b270-0231-4b3b-af8b-a9999eb82ba4",
-      "agent_run_id": "3fb10b76-842e-4ce2-a7fb-00a4e1117097",
+      "agent_run_id": "0584c8c9-49d9-48b8-86df-448f8b7b6f1d",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
-        "c0cc33f2-ae79-44ab-8b61-682b60df6a28",
         "b82bcd72-6c9b-426a-bbde-eb184886ff48",
+        "c0cc33f2-ae79-44ab-8b61-682b60df6a28",
         "985abc5c-ffb8-4c71-b9d0-86c8cd8ee87e",
         "e586b6b3-aab4-47c8-8de5-6a31782f8985",
         "a5f4bfa9-8c6b-4757-a28c-a6f15e533100"
@@ -1213,20 +1213,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": 0.0,
+      "faithfulness": 1.0,
       "citation_precision": 1.0,
       "citation_coverage": 1.0,
-      "answer_correct": false,
+      "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 3199,
-      "cost_usd": 0.04132,
-      "judge_rationale": "A plain SELECT command acquires an ACCESS SHARE lock, not an ACCESS EXCLUSIVE lock. The candidate answer is incorrect."
+      "latency_ms": 6370,
+      "cost_usd": 0.041058,
+      "judge_rationale": "The candidate answer correctly identifies the lock mode as ACCESS SHARE, which matches the reference answer."
     },
     {
       "qid": "pg16-30",
       "question_id": "f51f9198-ca08-4dc8-ad38-65261a045f6d",
-      "agent_run_id": "b44f4e60-795a-4602-95b9-d7a55254cf38",
+      "agent_run_id": "959bc643-73f3-42d6-b5c0-a41f44d86686",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
@@ -1250,20 +1250,20 @@
       },
       "mrr": 0.3333333333333333,
       "ndcg": 0.5,
-      "faithfulness": null,
-      "citation_precision": null,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 4188,
-      "cost_usd": 0.03544,
-      "judge_rationale": null
+      "faithfulness": 1.0,
+      "citation_precision": 1.0,
+      "citation_coverage": 0.3333333333333333,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 10571,
+      "cost_usd": 0.058641,
+      "judge_rationale": "The candidate answer accurately conveys the key fact from the reference answer that a transaction never conflicts with itself, and provides correct PostgreSQL details supporting this."
     },
     {
       "qid": "pg16-31",
       "question_id": "e820db34-db73-4337-ac9f-33d54289e4e1",
-      "agent_run_id": "c4916b46-027c-425d-85bc-c50fdff438bf",
+      "agent_run_id": "6093fe1f-acfb-448b-8c3b-529f42edb5f2",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
@@ -1287,57 +1287,57 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": null,
-      "citation_precision": 0.25,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 9895,
-      "cost_usd": 0.06581,
-      "judge_rationale": null
+      "faithfulness": 0.5,
+      "citation_precision": 1.0,
+      "citation_coverage": 0.5,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 6409,
+      "cost_usd": 0.03629,
+      "judge_rationale": "The candidate answer accurately lists the four standard SQL transaction isolation levels as defined in the reference answer."
     },
     {
       "qid": "pg16-32",
       "question_id": "184d696e-32be-40d1-bf45-c0923d066ff8",
-      "agent_run_id": "bd3f8356-2728-4584-8eb9-6ce1c2fae5df",
+      "agent_run_id": "256275f0-e013-4c62-b5ee-ea1cccdfa123",
       "answerable": true,
       "category": "mvcc_locking",
       "retrieved_chunk_ids": [
-        "2e514ea4-7bdd-4efe-9253-696ac3a44397",
         "0f2d4842-ede6-40b8-92b1-c2ca445e7b82",
+        "2e514ea4-7bdd-4efe-9253-696ac3a44397",
         "443b694c-05ea-4b7e-9c03-84a1373072c1",
         "07867c4d-a803-4e1e-b163-ba340de30974",
-        "8e3ab58c-817a-4bb8-bc49-f74d812f30b4"
+        "861dc589-c7f6-4309-bbf1-61bf52f49105"
       ],
       "retrieval_hits": [
-        false,
         true,
+        false,
         false,
         false,
         false
       ],
       "recall_at_k": {
-        "1": 0.0,
+        "1": 1.0,
         "3": 1.0,
         "5": 1.0
       },
-      "mrr": 0.5,
-      "ndcg": 0.6309297535714575,
-      "faithfulness": null,
-      "citation_precision": null,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 11670,
-      "cost_usd": 0.064965,
-      "judge_rationale": null
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "faithfulness": 0.8,
+      "citation_precision": 1.0,
+      "citation_coverage": 0.2,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 8478,
+      "cost_usd": 0.037358,
+      "judge_rationale": "The candidate answer accurately explains that newly created tables are visible because system catalog access does not use the transaction isolation level, matching the reference answer while providing clear PostgreSQL 16 specific context."
     },
     {
       "qid": "pg16-33",
       "question_id": "337bc120-9924-450c-941a-15450cf9e2a9",
-      "agent_run_id": "b6b7e3f2-62c4-4db7-a227-4b9726b7118a",
+      "agent_run_id": "2007ce11-de2e-48ca-8cf6-0b0fa5ebbf53",
       "answerable": true,
       "category": "maintenance",
       "retrieved_chunk_ids": [
@@ -1367,21 +1367,21 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 3882,
-      "cost_usd": 0.044132,
-      "judge_rationale": "The candidate answer accurately conveys that standard VACUUM runs concurrently while VACUUM FULL requires an ACCESS EXCLUSIVE lock and blocks other table operations, matching the reference answer."
+      "latency_ms": 8216,
+      "cost_usd": 0.043849,
+      "judge_rationale": "The candidate answer accurately explains that standard VACUUM runs concurrently while VACUUM FULL requires an ACCESS EXCLUSIVE lock, matching the key facts of the reference answer."
     },
     {
       "qid": "pg16-34",
       "question_id": "9fd3f4e2-d6d5-46ce-9a7f-b0975eed4439",
-      "agent_run_id": "09c4f0d3-d89e-4eb7-bc46-b47564a104a2",
+      "agent_run_id": "56a9ff10-d351-424e-b285-9ebce0f9cb63",
       "answerable": true,
       "category": "maintenance",
       "retrieved_chunk_ids": [
         "c74b85a9-6b72-4fb9-b7d7-de3ca77d3249",
         "2ab2108f-6709-44e4-a4a9-7a149c4dceab",
-        "3ab3b4f4-8dc3-46cb-b9e8-f4f4ed2a4470",
         "7eeebd6c-90ef-469b-8609-5f0d2f43fd93",
+        "3ab3b4f4-8dc3-46cb-b9e8-f4f4ed2a4470",
         "92754c67-27dc-49a0-b7de-a27e50a56c4b"
       ],
       "retrieval_hits": [
@@ -1400,18 +1400,18 @@
       "ndcg": 1.0,
       "faithfulness": 1.0,
       "citation_precision": 1.0,
-      "citation_coverage": 0.25,
+      "citation_coverage": 0.3333333333333333,
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 3781,
-      "cost_usd": 0.039775,
-      "judge_rationale": "The candidate answer accurately captures the key fact from the reference answer: that pages are not reclaimed if they still contain a few keys, leading to space bloat when deletions are scattered rather than completely emptying pages."
+      "latency_ms": 21252,
+      "cost_usd": 0.039118,
+      "judge_rationale": "The candidate answer accurately captures the reference answer's explanation that space bloat occurs because pages with only a few remaining keys (rather than completely empty pages) remain allocated."
     },
     {
       "qid": "pg16-35",
       "question_id": "8b5b3b8a-e688-4f9e-937d-afa2291537a8",
-      "agent_run_id": "45909d2a-5ebb-4a10-b03b-d02759dc118d",
+      "agent_run_id": "15e0e7a3-d7d6-4abf-a72e-b584f2538d11",
       "answerable": true,
       "category": "maintenance",
       "retrieved_chunk_ids": [
@@ -1436,19 +1436,19 @@
       "mrr": 1.0,
       "ndcg": 1.0,
       "faithfulness": null,
-      "citation_precision": null,
+      "citation_precision": 0.5,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 10785,
-      "cost_usd": 0.06975,
+      "latency_ms": 7122,
+      "cost_usd": 0.06677,
       "judge_rationale": null
     },
     {
       "qid": "pg16-36",
       "question_id": "d72e7e54-34ac-44f3-865a-2e71a09adfce",
-      "agent_run_id": "779801ca-0eb1-4b76-a9d7-b7cc35eaab45",
+      "agent_run_id": "d6e062df-406f-409e-b84a-1bf97df53e67",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
@@ -1472,26 +1472,26 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": null,
-      "citation_precision": null,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 8526,
-      "cost_usd": 0.07167,
-      "judge_rationale": null
+      "faithfulness": 1.0,
+      "citation_precision": 1.0,
+      "citation_coverage": 1.0,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 4753,
+      "cost_usd": 0.043394,
+      "judge_rationale": "The candidate answer accurately explains that a hot standby server begins accepting read-only connections once recovery reaches a consistent state, aligning with the reference answer's requirement of recovery reaching a consistent state (and inherently requiring hot_standby to be enabled)."
     },
     {
       "qid": "pg16-37",
       "question_id": "e27eb3f0-519d-4358-be48-9efc2c8e8414",
-      "agent_run_id": "bb6f098c-d622-45f0-9e9c-464fe8edc58a",
+      "agent_run_id": "1570fb7a-5d94-4f18-8d5e-9aaae5d26668",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
         "cfe05bbb-16a5-49a3-ab55-881b78261a41",
-        "74da4ad0-d1da-4a99-a80d-0e59e2c2c8f2",
         "ab4121a3-e3e1-43e2-8ea4-ac50782b1229",
+        "74da4ad0-d1da-4a99-a80d-0e59e2c2c8f2",
         "6013f236-cf83-4c30-a72c-b01863e42624",
         "e83e6081-f84f-4745-a5ca-ca9339ae211a"
       ],
@@ -1510,19 +1510,19 @@
       "mrr": 1.0,
       "ndcg": 1.0,
       "faithfulness": null,
-      "citation_precision": null,
+      "citation_precision": 0.0,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 13780,
-      "cost_usd": 0.078115,
+      "latency_ms": 10105,
+      "cost_usd": 0.070095,
       "judge_rationale": null
     },
     {
       "qid": "pg16-38",
       "question_id": "3f5a18c8-b113-4506-91f6-227360671ce7",
-      "agent_run_id": "44d1b780-dff2-4a12-a056-8e473d2099c9",
+      "agent_run_id": "bc48c10e-f663-48d2-93ef-dfd8790ce43a",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
@@ -1548,18 +1548,18 @@
       "ndcg": 1.0,
       "faithfulness": 1.0,
       "citation_precision": 1.0,
-      "citation_coverage": 0.6666666666666666,
+      "citation_coverage": 1.0,
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 7984,
-      "cost_usd": 0.063604,
-      "judge_rationale": "The candidate answer accurately identifies the archive_timeout parameter as the mechanism to limit the data loss window and mentions the trade-off regarding bandwidth usage, which aligns well with the reference answer."
+      "latency_ms": 15799,
+      "cost_usd": 0.063028,
+      "judge_rationale": "The candidate answer accurately identifies the archive_timeout parameter as the mechanism to limit the data loss window and correctly mentions the trade-off regarding increased bandwidth usage, which aligns fully with the reference answer."
     },
     {
       "qid": "pg16-39",
       "question_id": "f48488db-528e-4eaa-94d5-6d3e47237aba",
-      "agent_run_id": "ded1fb44-7884-4015-a9c7-48693a576bca",
+      "agent_run_id": "e9326c6d-7c40-48c4-9ea7-6f1cc53a253d",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [],
@@ -1577,14 +1577,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 682,
+      "latency_ms": 619,
       "cost_usd": 0.002225,
       "judge_rationale": null
     },
     {
       "qid": "pg16-40",
       "question_id": "7b424ce2-8def-4b1e-9582-7ec6a8917373",
-      "agent_run_id": "541055fe-6042-4aa9-bc84-9bd583f18774",
+      "agent_run_id": "299a8b95-146a-4952-888b-a44ea88255c7",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
@@ -1614,14 +1614,14 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 3044,
-      "cost_usd": 0.034103,
-      "judge_rationale": "The candidate answer accurately captures the key fact that the witness server acts as a third system to prevent inappropriate failover, consistent with the reference answer."
+      "latency_ms": 4167,
+      "cost_usd": 0.033745,
+      "judge_rationale": "The candidate answer accurately conveys that the witness server acts as a third system to prevent inappropriate failover, aligning with the reference answer."
     },
     {
       "qid": "pg16-41",
       "question_id": "abebe694-73fe-45d4-856e-be5c81783e9b",
-      "agent_run_id": "650b6f28-6f90-427f-b458-6f88f1f36b3e",
+      "agent_run_id": "5fac7da3-ebe7-49be-8949-2e5d1b055b96",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
@@ -1646,19 +1646,19 @@
       "mrr": 1.0,
       "ndcg": 1.0,
       "faithfulness": null,
-      "citation_precision": null,
+      "citation_precision": 0.75,
       "citation_coverage": null,
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 17679,
-      "cost_usd": 0.079715,
+      "latency_ms": 17339,
+      "cost_usd": 0.076644,
       "judge_rationale": null
     },
     {
       "qid": "pg16-42",
       "question_id": "7426e072-8149-4cde-9eb0-de3f7e6d5670",
-      "agent_run_id": "ceb48669-6c35-4dd0-86db-216e07223cae",
+      "agent_run_id": "87a2d3d0-9a1e-48ab-857e-2971b9920943",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
@@ -1688,51 +1688,51 @@
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 8056,
-      "cost_usd": 0.040911,
-      "judge_rationale": "The candidate answer correctly identifies the default logical decoding output plugin as 'pgoutput', matching the reference answer."
+      "latency_ms": 11099,
+      "cost_usd": 0.040714,
+      "judge_rationale": "The candidate answer accurately identifies 'pgoutput' as the default logical decoding output plugin loaded by the walsender process, matching the reference answer."
     },
     {
       "qid": "pg16-43",
       "question_id": "7fcd2620-4335-43c8-b05a-540fabe7f51c",
-      "agent_run_id": "477a2bd9-5ad2-44e3-80d6-41abaf5499aa",
+      "agent_run_id": "c56e150a-4fe8-4b58-b6b8-e965b5caf487",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
-        "77e3e887-f1c2-4873-b60c-0a7d284982f6",
         "6549e625-deb7-4a7b-af01-da2d640b67eb",
+        "77e3e887-f1c2-4873-b60c-0a7d284982f6",
         "2309af91-60da-42bc-95d8-9ca352715c01",
         "0264016b-288e-4e91-a9a5-f47573c07e6f",
         "86daa954-cce4-4d02-a0a7-8878ef3fa421"
       ],
       "retrieval_hits": [
-        false,
         true,
+        false,
         false,
         false,
         false
       ],
       "recall_at_k": {
-        "1": 0.0,
+        "1": 1.0,
         "3": 1.0,
         "5": 1.0
       },
-      "mrr": 0.5,
-      "ndcg": 0.6309297535714575,
-      "faithfulness": null,
-      "citation_precision": null,
-      "citation_coverage": null,
-      "answer_correct": null,
-      "abstained": true,
-      "abstention_correct": false,
-      "latency_ms": 17272,
-      "cost_usd": 0.07519,
-      "judge_rationale": null
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "faithfulness": 0.8,
+      "citation_precision": 1.0,
+      "citation_coverage": 0.4,
+      "answer_correct": true,
+      "abstained": false,
+      "abstention_correct": true,
+      "latency_ms": 30095,
+      "cost_usd": 0.06468,
+      "judge_rationale": "The candidate answer accurately identifies that the apply process runs with session_replication_role set to replica, which is the core reason why triggers and rules do not fire by default."
     },
     {
       "qid": "pg16-44",
       "question_id": "6b7abbbd-6f87-4ad1-9e99-b7ec0d20d7a2",
-      "agent_run_id": "09cf15a4-03ca-46e6-b690-307f7ad8bad6",
+      "agent_run_id": "0769be36-0919-4c5b-9de7-da7858d2d1ef",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
@@ -1762,14 +1762,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": false,
-      "latency_ms": 12213,
-      "cost_usd": 0.07461,
+      "latency_ms": 10172,
+      "cost_usd": 0.076455,
       "judge_rationale": null
     },
     {
       "qid": "pg16-45",
       "question_id": "27687308-39bf-4896-87d9-dde3c6e45756",
-      "agent_run_id": "24de6374-b144-4139-b10d-733d6b746607",
+      "agent_run_id": "bf7f4fba-4126-41ff-874a-bd377f65b258",
       "answerable": true,
       "category": "replication",
       "retrieved_chunk_ids": [
@@ -1793,20 +1793,20 @@
       },
       "mrr": 1.0,
       "ndcg": 1.0,
-      "faithfulness": 1.0,
+      "faithfulness": 0.5,
       "citation_precision": 1.0,
       "citation_coverage": 0.5,
       "answer_correct": true,
       "abstained": false,
       "abstention_correct": true,
-      "latency_ms": 4514,
-      "cost_usd": 0.037409,
-      "judge_rationale": "The candidate answer correctly identifies that UPDATE and DELETE operations cause an error on the publisher, while INSERT operations can still proceed, which matches the reference answer and provides helpful context."
+      "latency_ms": 13268,
+      "cost_usd": 0.060407,
+      "judge_rationale": "The candidate answer accurately conveys that UPDATE and DELETE operations cause an error on the publisher when a published table lacks a replica identity, matching the reference answer while also providing helpful context."
     },
     {
       "qid": "pg16-46",
       "question_id": "01ad535f-709e-4991-8f6a-9f925ca7d084",
-      "agent_run_id": "4a989d77-fa73-4595-9a65-8a963228fd32",
+      "agent_run_id": "5583e59a-e317-403b-ac41-69edeb9d4592",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [],
@@ -1824,14 +1824,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 479,
+      "latency_ms": 589,
       "cost_usd": 0.002215,
       "judge_rationale": null
     },
     {
       "qid": "pg16-47",
       "question_id": "8aceebf0-70b6-4a5f-8275-a908c6074faa",
-      "agent_run_id": "07aed78a-d82a-4858-9a87-a15bef7f2094",
+      "agent_run_id": "623cca68-8c71-4228-8150-0caf213c85c5",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [],
@@ -1849,14 +1849,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 1173,
+      "latency_ms": 514,
       "cost_usd": 0.002195,
       "judge_rationale": null
     },
     {
       "qid": "pg16-48",
       "question_id": "58d13cfd-beaf-41d9-b2b1-33357858469d",
-      "agent_run_id": "00a791a5-599f-451b-aad1-928799cbacfc",
+      "agent_run_id": "ece9ff36-75fd-450c-a8c3-67b3de683fdc",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [
@@ -1886,14 +1886,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 4572,
-      "cost_usd": 0.03294,
+      "latency_ms": 3946,
+      "cost_usd": 0.0341,
       "judge_rationale": null
     },
     {
       "qid": "pg16-49",
       "question_id": "0d57c404-6933-477e-b409-81315d6fb689",
-      "agent_run_id": "edc81357-1a62-48bc-a074-828b2ba77c35",
+      "agent_run_id": "0598887d-da67-44a4-b8ab-0650f3f85735",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [],
@@ -1911,21 +1911,21 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 649,
+      "latency_ms": 497,
       "cost_usd": 0.002195,
       "judge_rationale": null
     },
     {
       "qid": "pg16-50",
       "question_id": "795e862d-6a0c-451d-b739-3175540e4ebd",
-      "agent_run_id": "1c36e642-9d5d-4412-815a-b68b7ea3538a",
+      "agent_run_id": "40a42186-d1ef-4786-a426-e81c7d06b94d",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [
         "e3be9ebf-1b02-40d9-af3e-164a0b464435",
         "e586b6b3-aab4-47c8-8de5-6a31782f8985",
-        "b82bcd72-6c9b-426a-bbde-eb184886ff48",
         "3adccd06-0812-477e-a77a-6db19f508c8d",
+        "b82bcd72-6c9b-426a-bbde-eb184886ff48",
         "46338d7c-5ab6-4b69-9180-bc90b774c2a6"
       ],
       "retrieval_hits": [
@@ -1948,14 +1948,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 3796,
-      "cost_usd": 0.033785,
+      "latency_ms": 3902,
+      "cost_usd": 0.033705,
       "judge_rationale": null
     },
     {
       "qid": "pg16-51",
       "question_id": "5b96d88e-3438-4e6c-88a1-51d8c15cdfc0",
-      "agent_run_id": "c414b137-fc40-43f4-a8c0-ce26cf639289",
+      "agent_run_id": "f5f50f58-ae1d-4c18-bcaf-83e3647badba",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [
@@ -1985,14 +1985,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 2878,
-      "cost_usd": 0.0343,
+      "latency_ms": 3708,
+      "cost_usd": 0.03763,
       "judge_rationale": null
     },
     {
       "qid": "pg16-52",
       "question_id": "dffca475-3a5d-46ba-aec5-ec46f55ee318",
-      "agent_run_id": "ce9bbb96-4c0f-44e0-a863-1887f5dfd90d",
+      "agent_run_id": "6d6a3a02-1990-45d8-b5e0-e94a9d68a974",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [
@@ -2022,14 +2022,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 4078,
-      "cost_usd": 0.036035,
+      "latency_ms": 2756,
+      "cost_usd": 0.034755,
       "judge_rationale": null
     },
     {
       "qid": "pg16-53",
       "question_id": "895af808-4196-40a7-9809-b803119c9a38",
-      "agent_run_id": "99c453eb-911c-47e7-a5f7-bcf5896bbb37",
+      "agent_run_id": "f5df229b-3e7b-4c5c-bd14-6aaf8ab9d1aa",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [],
@@ -2047,14 +2047,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 493,
+      "latency_ms": 811,
       "cost_usd": 0.00221,
       "judge_rationale": null
     },
     {
       "qid": "pg16-54",
       "question_id": "aea88d68-bcd7-4e82-902a-56bd18b6b232",
-      "agent_run_id": "0f78f078-dda1-4840-b265-fd088be31ea5",
+      "agent_run_id": "52fae929-7c84-4579-aaf5-535b940e247a",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [],
@@ -2072,14 +2072,14 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 566,
+      "latency_ms": 475,
       "cost_usd": 0.002205,
       "judge_rationale": null
     },
     {
       "qid": "pg16-55",
       "question_id": "d0861392-4fe7-42e1-b96e-137ea1a6ca01",
-      "agent_run_id": "4394bd5c-1760-4fbd-b957-fe5ddcc51dcb",
+      "agent_run_id": "38c3496c-9b01-4aa8-97c5-a31503b8a6d8",
       "answerable": false,
       "category": "out_of_scope",
       "retrieved_chunk_ids": [],
@@ -2097,11 +2097,11 @@
       "answer_correct": null,
       "abstained": true,
       "abstention_correct": true,
-      "latency_ms": 578,
+      "latency_ms": 560,
       "cost_usd": 0.00222,
       "judge_rationale": null
     }
   ],
-  "started_at": "2026-12-22T07:12:47.054009Z",
-  "finished_at": "2026-12-22T07:15:48.567767Z"
+  "started_at": "2026-12-22T08:08:42.112597Z",
+  "finished_at": "2026-12-22T08:17:42.980075Z"
 }
