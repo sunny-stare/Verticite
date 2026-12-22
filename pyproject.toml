@@ -108,3 +108,6 @@ name = "Evaluation never imports API"
 type = "forbidden"
 source_modules = ["groundrag.evaluation"]
 forbidden_modules = ["groundrag.api"]
+
+[tool.uv]
+constraint-dependencies = ["transformers>=5.25.0"]
