@@ -73,6 +73,8 @@ class QueryService:
         git_sha: str | None = None,
         entailment_check: bool = False,
         verifier_llm: LLMClient | None = None,
+        llm_params: LLMParams | None = None,
+        verifier_llm_params: LLMParams | None = None,
     ) -> None:
         self._agent_repo = agent_repo
         self._index_repo = index_repo
@@ -87,6 +89,8 @@ class QueryService:
         self._git_sha = git_sha or _resolve_git_sha()
         self._entailment_check = entailment_check
         self._verifier_llm = verifier_llm
+        self._llm_params = llm_params
+        self._verifier_llm_params = verifier_llm_params
 
     async def query(self, request: QueryRequest) -> AnswerPayload:
         """Run the LangGraph agent for `request`, persist trace, and return `AnswerPayload`."""
@@ -135,10 +139,11 @@ class QueryService:
             llm=self._llm,
             retriever=active_retriever,
             policy=self._policy,
-            llm_params=LLMParams(model=self._llm_model),
+            llm_params=self._llm_params or LLMParams(model=self._llm_model),
             tools=self._tools,
             entailment_check=self._entailment_check,
             verifier_llm=self._verifier_llm,
+            verifier_llm_params=self._verifier_llm_params,
         )
         graph = build_agent_graph(deps, checkpointer=MemorySaver())
         initial_state: AgentState = {

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 
+from groundrag.agent.policies import AgentPolicy
 from groundrag.api.auth import require_scope
 from groundrag.api.demo_guard import require_writable
 from groundrag.api.deps import (
@@ -13,6 +14,7 @@ from groundrag.api.deps import (
     get_eval_service,
     get_eval_task_context,
 )
+from groundrag.llm.base import LLMParams
 from groundrag.repositories.agent_repo import SqlAlchemyAgentRepository
 from groundrag.repositories.eval_repo import SqlAlchemyEvalRepository
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
@@ -79,6 +81,10 @@ async def _run_background_eval(
         )
         query_service: QueryService | None = None
         if mode == "full":
+            policy = AgentPolicy(
+                min_score_threshold=config.min_score_threshold,
+                min_chunks_for_evidence=config.min_chunks_for_evidence,
+            )
             query_service = QueryService(
                 agent_repo=SqlAlchemyAgentRepository(bg_session),
                 index_repo=index_repo,
@@ -87,8 +93,21 @@ async def _run_background_eval(
                 hybrid_retriever=hybrid_ret,
                 default_dense_model=settings.embedding_model,
                 llm_model=settings.llm_model,
+                policy=policy,
                 tools=build_default_tool_registry(bg_session),
                 tracer=run_tracer,
+                entailment_check=settings.citation_entailment_check,
+                verifier_llm=(judge_client if settings.citation_entailment_check else None),
+                llm_params=LLMParams(
+                    model=settings.llm_model,
+                    max_tokens=settings.llm_max_tokens,
+                    timeout_s=settings.llm_timeout_s,
+                ),
+                verifier_llm_params=LLMParams(
+                    temperature=0.0,
+                    max_tokens=settings.verifier_max_tokens,
+                    timeout_s=settings.llm_timeout_s,
+                ),
             )
         try:
             await svc.execute_run(

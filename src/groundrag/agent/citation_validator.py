@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict
 
 from groundrag.llm.base import LLMClient, LLMParams
+from groundrag.llm.structured import generate_structured_with_retry
 from groundrag.schemas.agent import Citation, DraftCitation
 
 if TYPE_CHECKING:
@@ -28,8 +29,9 @@ _QUOTE_TRANSLATE = str.maketrans(
     {
         "\u201c": '"',
         "\u201d": '"',
-        "\u2018": "'",
-        "\u2019": "'",
+        "\u2018": '"',
+        "\u2019": '"',
+        "'": '"',
         "\u2013": "-",
         "\u2014": "-",
         "\u2026": "...",
@@ -42,11 +44,11 @@ _SPACE_AFTER_OPEN_RE = re.compile(r"([(\[])\s+")
 
 
 def _normalize_for_quote_match(text: str) -> str:
-    """Normalize whitespace, smart quotes, dashes, HTML-tag punctuation spaces, and outer quotes."""
+    """Normalize whitespace, quote chars, dashes, HTML punctuation spaces, and casing."""
     cleaned = normalize_whitespace(text.translate(_QUOTE_TRANSLATE))
     cleaned = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", cleaned)
     cleaned = _SPACE_AFTER_OPEN_RE.sub(r"\1", cleaned)
-    return cleaned.strip(" \"'").rstrip(".")
+    return cleaned.strip(" \"'").rstrip(".").casefold()
 
 
 _MIN_ELLIPSIS_PREFIX_LEN = 12
@@ -90,6 +92,20 @@ class CitationValidationResult(BaseModel):
     reason: str | None = None
     validated_citations: tuple[Citation, ...] = ()
     records: tuple[CitationCheckRecord, ...] = ()
+
+
+def _resolve_matching_chunk(
+    chunk: RetrievedChunk,
+    quote: str,
+    retrieved_chunks: Sequence[RetrievedChunk],
+) -> tuple[RetrievedChunk, bool]:
+    """Return `(matching_chunk, True)` if `quote` is verbatim in `chunk` or a peer chunk."""
+    if _quote_matches_text(quote, chunk.text):
+        return chunk, True
+    for candidate in retrieved_chunks:
+        if candidate.chunk_id != chunk.chunk_id and _quote_matches_text(quote, candidate.text):
+            return candidate, True
+    return chunk, False
 
 
 def validate_citations(
@@ -188,10 +204,10 @@ def validate_citations(
             failure_reasons.append(f"Marker [{draft.marker}] references unknown chunk_id.")
             continue
 
-        is_valid = _quote_matches_text(draft.quote, chunk.text)
+        chunk, is_valid = _resolve_matching_chunk(chunk, draft.quote, retrieved_chunks)
         records.append(
             CitationCheckRecord(
-                chunk_id_str=str(draft.chunk_id),
+                chunk_id_str=str(chunk.chunk_id),
                 ordinal=ordinal,
                 quote=draft.quote,
                 claim_text=draft.claim_text,
@@ -275,11 +291,13 @@ async def verify_citation_entailment(
     items_text = "\n\n".join(
         f"Ordinal {r.ordinal}:\nClaim: {r.claim_text}\nQuote: {r.quote}" for r in to_check
     )
-    res = await verifier_llm.generate_structured(
+    res = await generate_structured_with_retry(
+        verifier_llm,
         system=_ENTAILMENT_SYSTEM_PROMPT,
         user=items_text,
         schema=ClaimEntailmentOutput,
-        params=params or LLMParams(temperature=0.0, max_tokens=512),
+        params=params or LLMParams(temperature=0.0, max_tokens=1024),
+        max_retries=1,
     )
     verdict_by_ord = {v.ordinal: v for v in res.parsed.verdicts}
 

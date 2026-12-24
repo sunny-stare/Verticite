@@ -108,7 +108,7 @@ async def generate_structured_with_retry[T: BaseModel](
 ) -> LLMResult[T]:
     """Call `LLMClient.generate_structured` with bounded retry on validation/service failure."""
     last_exc: Exception | None = None
-    attempts = max(1, max_retries + 1, 3 if max_retries > 0 else 1)
+    attempts = max(1, max_retries + 1)
     for attempt_idx in range(attempts):
         attempt_params = (
             params

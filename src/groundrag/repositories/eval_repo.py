@@ -41,6 +41,13 @@ class EvalRepository(Protocol):
         """Return `{chunk_id: (doc_source_uri, char_start, char_end)}` from Postgres."""
         ...
 
+    async def get_chunk_texts(
+        self,
+        chunk_ids: Sequence[UUID],
+    ) -> dict[UUID, str]:
+        """Return `{chunk_id: text}` from Postgres."""
+        ...
+
     async def create_eval_run(
         self,
         *,
@@ -153,6 +160,17 @@ class SqlAlchemyEvalRepository:
         )
         rows = (await self._session.execute(stmt)).all()
         return {r[0]: (r[1], r[2], r[3]) for r in rows}
+
+    async def get_chunk_texts(
+        self,
+        chunk_ids: Sequence[UUID],
+    ) -> dict[UUID, str]:
+        """Return `{chunk_id: text}` from Postgres."""
+        if not chunk_ids:
+            return {}
+        stmt = select(Chunk.id, Chunk.text).where(Chunk.id.in_(list(chunk_ids)))
+        rows = (await self._session.execute(stmt)).all()
+        return {r[0]: r[1] for r in rows}
 
     async def create_eval_run(
         self,

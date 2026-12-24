@@ -121,6 +121,7 @@ class AnswerEvalMetrics(BaseModel):
     answer_correctness: BootstrapCI | None = None
     unanswerable_abstain_rate: float | None = None
     false_abstain_rate: float | None = None
+    error_count: int = 0
     total_cost_usd: float = 0.0
     cost_per_query_usd: float = 0.0
 
@@ -164,6 +165,10 @@ class EvalResultRecord(BaseModel):
     answer_correct: bool | None = None
     abstained: bool = False
     abstention_correct: bool | None = None
+    abstain_reason: str | None = None
+    error_type: str | None = None
+    retrieval_attempts: int = 1
+    final_recall_at_k: dict[str, float] | None = None
     latency_ms: int = 0
     cost_usd: float = 0.0
     judge_rationale: str | None = None

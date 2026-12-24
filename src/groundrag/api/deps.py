@@ -10,7 +10,7 @@ from fastapi import Depends, Request
 from groundrag.db.session import check_database_health
 from groundrag.embeddings.base import Embedder, SparseEmbedder
 from groundrag.errors import DependencyUnavailableError
-from groundrag.llm.base import LLMClient
+from groundrag.llm.base import LLMClient, LLMParams
 from groundrag.logging import get_logger
 from groundrag.repositories.agent_repo import (
     PostgresDocLookupProvider,
@@ -320,6 +320,16 @@ def get_query_service(
         entailment_check=settings.citation_entailment_check,
         verifier_llm=(
             get_judge_llm_client(request) if settings.citation_entailment_check else None
+        ),
+        llm_params=LLMParams(
+            model=settings.llm_model,
+            max_tokens=settings.llm_max_tokens,
+            timeout_s=settings.llm_timeout_s,
+        ),
+        verifier_llm_params=LLMParams(
+            temperature=0.0,
+            max_tokens=settings.verifier_max_tokens,
+            timeout_s=settings.llm_timeout_s,
         ),
     )
 

@@ -7,7 +7,7 @@ from typing import TypeVar
 
 import httpx
 from pydantic import BaseModel, SecretStr
-from tenacity import RetryCallState, retry, retry_if_exception_type, stop_after_attempt
+from tenacity import AsyncRetrying, RetryCallState, retry_if_exception_type, stop_after_attempt
 
 from groundrag.errors import ConfigError, ExternalServiceError
 from groundrag.llm.base import LLMParams, LLMResult
@@ -45,9 +45,9 @@ def _parse_retry_after(header_val: str | None) -> float | None:
 def _wait_with_retry_after(retry_state: RetryCallState) -> float:
     exc = retry_state.outcome.exception() if retry_state.outcome else None
     if isinstance(exc, _RetryableHTTPError) and exc.retry_after is not None:
-        return min(max(exc.retry_after, 0.5), 65.0)
+        return min(max(exc.retry_after, 0.5), 30.0)
     exp: float = 1.0 * (2 ** max(0, retry_state.attempt_number - 1))
-    return min(exp, 30.0)
+    return min(exp, 10.0)
 
 
 def estimate_openai_compat_cost_usd(
@@ -71,14 +71,24 @@ class OpenAICompatLLMClient:
         api_key: SecretStr,
         model: str,
         http_client: httpx.AsyncClient | None = None,
+        max_attempts: int = 3,
+        min_max_tokens: int | None = None,
+        max_timeout_s: float | None = None,
+        extra_body: dict[str, object] | None = None,
     ) -> None:
         if not base_url.strip():
             raise ConfigError("base_url is required for OpenAICompatLLMClient")
         if not model.strip():
             raise ConfigError("model is required for OpenAICompatLLMClient")
+        if max_attempts < 1:
+            raise ConfigError("max_attempts must be >= 1 for OpenAICompatLLMClient")
         self._base_url = base_url.rstrip("/") + "/"
         self._api_key = api_key
         self._model = model
+        self._max_attempts = max_attempts
+        self._min_max_tokens = min_max_tokens
+        self._max_timeout_s = max_timeout_s
+        self._extra_body = dict(extra_body) if extra_body else {}
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(base_url=self._base_url)
 
@@ -102,9 +112,16 @@ class OpenAICompatLLMClient:
             f"{system}\n\nReturn a single JSON object conforming strictly to this JSON Schema:\n"
             f"{schema_json}"
         )
-        is_nemotron = "nemotron" in resolved_model.lower()
-        effective_max_tokens = max(params.max_tokens, 2048) if is_nemotron else params.max_tokens
-        effective_timeout = min(params.timeout_s, 30.0) if is_nemotron else params.timeout_s
+        effective_max_tokens = (
+            max(params.max_tokens, self._min_max_tokens)
+            if self._min_max_tokens is not None
+            else params.max_tokens
+        )
+        effective_timeout = (
+            min(params.timeout_s, self._max_timeout_s)
+            if self._max_timeout_s is not None
+            else params.timeout_s
+        )
         body: dict[str, object] = {
             "model": resolved_model,
             "temperature": params.temperature,
@@ -115,8 +132,8 @@ class OpenAICompatLLMClient:
                 {"role": "user", "content": user},
             ],
         }
-        if is_nemotron:
-            body["chat_template_kwargs"] = {"enable_thinking": False}
+        if self._extra_body:
+            body.update(self._extra_body)
         headers: dict[str, str] = {"content-type": "application/json"}
         secret = self._api_key.get_secret_value().strip()
         if secret:
@@ -125,13 +142,29 @@ class OpenAICompatLLMClient:
         raw = await self._post_with_retry(body=body, headers=headers, timeout_s=effective_timeout)
         return self._parse_response(raw=raw, schema=schema, model=resolved_model)
 
-    @retry(
-        retry=retry_if_exception_type(_RetryableHTTPError),
-        stop=stop_after_attempt(8),
-        wait=_wait_with_retry_after,
-        reraise=True,
-    )
     async def _post_with_retry(
+        self,
+        *,
+        body: dict[str, object],
+        headers: dict[str, str],
+        timeout_s: float,
+    ) -> dict[str, object]:
+        try:
+            async for attempt in AsyncRetrying(
+                retry=retry_if_exception_type(_RetryableHTTPError),
+                stop=stop_after_attempt(self._max_attempts),
+                wait=_wait_with_retry_after,
+                reraise=True,
+            ):
+                with attempt:
+                    return await self._post_once(body=body, headers=headers, timeout_s=timeout_s)
+        except _RetryableHTTPError as exc:
+            raise ExternalServiceError(
+                f"OpenAI-compat API failed after {self._max_attempts} attempt(s): {exc}"
+            ) from exc
+        raise ExternalServiceError("OpenAI-compat retry loop exited unexpectedly")
+
+    async def _post_once(
         self,
         *,
         body: dict[str, object],

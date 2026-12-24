@@ -667,6 +667,12 @@ class InMemoryEvalRepository:
             spans[cid] = (doc.source_uri, chunk.char_start, chunk.char_end)
         return spans
 
+    async def get_chunk_texts(
+        self,
+        chunk_ids: Sequence[UUID],
+    ) -> dict[UUID, str]:
+        return {cid: self._ing.chunks[cid].text for cid in chunk_ids if cid in self._ing.chunks}
+
     async def create_eval_run(
         self,
         *,

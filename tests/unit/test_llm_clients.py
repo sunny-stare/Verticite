@@ -12,7 +12,7 @@ from groundrag.config import LLMProvider
 from groundrag.errors import ConfigError, ExternalServiceError
 from groundrag.llm.anthropic import AnthropicLLMClient
 from groundrag.llm.base import LLMParams
-from groundrag.llm.factory import build_llm_client
+from groundrag.llm.factory import build_llm_client, parse_extra_body_json
 from groundrag.llm.fake import FakeLLM
 from groundrag.llm.openai_compat import OpenAICompatLLMClient
 from groundrag.llm.pricing import (
@@ -277,3 +277,104 @@ def test_pricing_fallback_never_returns_zero_for_unknown_hosted_model() -> None:
     overrides = parse_pricing_overrides('{"custom-model": [1.0, 2.0]}')
     assert estimate_cost_usd("custom-model", 1_000_000, 1_000_000, extra_pricing=overrides) == 3.0
     assert has_known_pricing("custom-model", extra_pricing=overrides)
+
+
+async def test_generate_structured_with_retry_respects_max_retries_literally() -> None:
+    calls = 0
+
+    def _always_fail(_sys: str, _usr: str, _schema: type[BaseModel]) -> BaseModel:
+        nonlocal calls
+        calls += 1
+        raise ExternalServiceError("boom")
+
+    llm = FakeLLM(responder=_always_fail)
+    with pytest.raises(ExternalServiceError):
+        await generate_structured_with_retry(
+            llm,
+            system="s",
+            user="u",
+            schema=_SampleOut,
+            params=LLMParams(),
+            max_retries=1,
+        )
+    assert calls == 2
+
+
+async def test_openai_compat_explicit_overrides_and_bounded_attempts() -> None:
+    seen_body: dict[str, object] = {}
+    calls = 0
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls, seen_body
+        calls += 1
+        seen_body = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps({"label": "ok", "score": 2})}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 5},
+            },
+        )
+
+    http = httpx.AsyncClient(
+        base_url="https://api.example.com/v1",
+        transport=httpx.MockTransport(_handler),
+    )
+    llm = OpenAICompatLLMClient(
+        base_url="https://api.example.com/v1",
+        api_key=SecretStr("k"),
+        model="custom-model",
+        http_client=http,
+        max_attempts=2,
+        min_max_tokens=2048,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+    )
+    res = await llm.generate_structured(
+        system="sys",
+        user="usr",
+        schema=_SampleOut,
+        params=LLMParams(max_tokens=512),
+    )
+    await http.aclose()
+    assert res.parsed == _SampleOut(label="ok", score=2)
+    assert calls == 1
+    assert seen_body["max_tokens"] == 2048
+    assert seen_body["chat_template_kwargs"] == {"enable_thinking": False}
+
+    # Exhausted retryable errors raise ExternalServiceError after max_attempts.
+    fail_calls = 0
+
+    def _fail_handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal fail_calls
+        fail_calls += 1
+        return httpx.Response(503, json={"error": "down"})
+
+    fail_http = httpx.AsyncClient(
+        base_url="https://api.example.com/v1",
+        transport=httpx.MockTransport(_fail_handler),
+    )
+    fail_llm = OpenAICompatLLMClient(
+        base_url="https://api.example.com/v1",
+        api_key=SecretStr("k"),
+        model="custom-model",
+        http_client=fail_http,
+        max_attempts=2,
+    )
+    with pytest.raises(ExternalServiceError, match="failed after 2 attempt"):
+        await fail_llm.generate_structured(
+            system="sys",
+            user="usr",
+            schema=_SampleOut,
+            params=LLMParams(),
+        )
+    await fail_http.aclose()
+    assert fail_calls == 2
+
+
+def test_parse_extra_body_json() -> None:
+    assert parse_extra_body_json("") == {}
+    assert parse_extra_body_json('{"a": 1}') == {"a": 1}
+    with pytest.raises(ConfigError):
+        parse_extra_body_json("not-json")
+    with pytest.raises(ConfigError):
+        parse_extra_body_json("[1, 2, 3]")
