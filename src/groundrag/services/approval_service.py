@@ -18,6 +18,7 @@ from groundrag.agent.state import AgentDeps, AgentState, StepRecord, ToolCallRec
 from groundrag.errors import DomainValidationError, NotFoundError
 from groundrag.llm.base import LLMClient, LLMParams
 from groundrag.schemas.agent import (
+    AbstainReason,
     AgentRunStatus,
     AnswerPayload,
     ApprovalDecisionRequest,
@@ -54,6 +55,10 @@ class ApprovalService:
         llm_model: str = "",
         policy: AgentPolicy | None = None,
         tracer: RunTracer | None = None,
+        entailment_check: bool = False,
+        verifier_llm: LLMClient | None = None,
+        llm_params: LLMParams | None = None,
+        verifier_llm_params: LLMParams | None = None,
         clock: Callable[[], datetime] = _utcnow,
     ) -> None:
         self._agent_repo = agent_repo
@@ -63,6 +68,10 @@ class ApprovalService:
         self._llm_model = llm_model
         self._policy = policy or AgentPolicy()
         self._tracer = tracer
+        self._entailment_check = entailment_check
+        self._verifier_llm = verifier_llm
+        self._llm_params = llm_params
+        self._verifier_llm_params = verifier_llm_params
         self._clock = clock
 
     async def decide(
@@ -142,8 +151,11 @@ class ApprovalService:
             llm=self._llm,
             retriever=self._retriever,
             policy=self._policy,
-            llm_params=LLMParams(model=self._llm_model),
+            llm_params=self._llm_params or LLMParams(model=self._llm_model),
             tools=self._tools,
+            entailment_check=self._entailment_check,
+            verifier_llm=self._verifier_llm,
+            verifier_llm_params=self._verifier_llm_params,
         )
         tc_record = ToolCallRecord(
             id=updated_tc.id,
@@ -184,6 +196,10 @@ class ApprovalService:
             state.update(cast("AgentState", await generate_node(state, deps)))
             state.update(cast("AgentState", await validate_citations_node(state, deps)))
             if state.get("validation_valid", False):
+                break
+            total_tokens = state.get("input_tokens", 0) + state.get("output_tokens", 0)
+            if total_tokens >= self._policy.max_tokens_per_run:
+                state["abstain_reason"] = AbstainReason.BUDGET_EXCEEDED
                 break
         if not state.get("validation_valid", False):
             state.update(cast("AgentState", await abstain_node(state, deps)))

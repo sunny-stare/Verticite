@@ -21,7 +21,7 @@ from groundrag.api.deps import get_approval_service, get_query_service
 from groundrag.config import Environment, Settings
 from groundrag.embeddings.base import FakeEmbedder, FakeSparseEmbedder
 from groundrag.errors import ConflictError, DomainValidationError
-from groundrag.llm.base import LLMParams
+from groundrag.llm.base import LLMParams, LLMResult
 from groundrag.llm.fake import FakeLLM
 from groundrag.retrieval.dense import DenseRetriever
 from groundrag.retrieval.hybrid import HybridRetriever
@@ -371,3 +371,85 @@ async def test_langfuse_tracer_exports_and_fails_safe() -> None:
     noop_lf = LangfuseTracer(public_key="", secret_key=SecretStr(""), http_client=http)
     await noop_lf.export_run(trace)
     await http.aclose()
+
+
+async def test_approval_service_abstain_budget_exceeded() -> None:
+    repo = InMemoryAgentRepository()
+    store = _EmptyStore()
+    dense = DenseRetriever(FakeEmbedder(), store)  # type: ignore[arg-type]
+    hybrid = HybridRetriever(FakeEmbedder(), FakeSparseEmbedder(), store)  # type: ignore[arg-type]
+    registry = ToolRegistry([CreateTicketTool()])
+
+    def _bad_gen(_sys: str, user: str, schema: type[BaseModel]) -> BaseModel:
+        if schema is ClassifyOutput:
+            return ClassifyOutput(query_class=QueryClass.CALCULATION)
+        if schema is ToolSelectionOutput:
+            return ToolSelectionOutput(
+                tool_name="create_ticket",
+                args={"title": "T", "description": "D", "priority": "low"},
+                reason="Needed.",
+            )
+        if schema is GenerateOutput:
+            m = re.search(r'tool_call_id="([^"]+)"[^>]*>\n(.*?)\n</tool_result>', user, re.DOTALL)
+            assert m is not None
+            return GenerateOutput(
+                answer="Bad citation [1].",
+                citations=(
+                    DraftCitation(
+                        marker=1,
+                        tool_call_id=cast("UUID", m.group(1)),
+                        quote="quote not in summary",
+                    ),
+                ),
+            )
+        raise AssertionError(f"Unexpected schema {schema}")
+
+    llm = FakeLLM(responder=_bad_gen)
+    query_svc = QueryService(
+        agent_repo=repo,
+        index_repo=_DummyIndexRepo(),  # type: ignore[arg-type]
+        llm=llm,
+        dense_retriever=dense,
+        hybrid_retriever=hybrid,
+        default_dense_model="fake",
+        tools=registry,
+        policy=AgentPolicy(max_tokens_per_run=1000, max_regenerations=2),
+    )
+    paused = await query_svc.query(QueryRequest(query="Create ticket"))
+    assert paused.pending_approval is not None
+    tc_id = paused.pending_approval.tool_call_id
+
+    # Force budget exhaustion by returning > max_tokens_per_run on the first post-approval call.
+    class _HeavyLLM:
+        def __init__(self, inner: FakeLLM) -> None:
+            self._inner = inner
+            self.calls = 0
+
+        async def generate_structured(
+            self,
+            *,
+            system: str,
+            user: str,
+            schema: type[BaseModel],
+            params: LLMParams,
+        ) -> LLMResult[BaseModel]:
+            self.calls += 1
+            res = await self._inner.generate_structured(
+                system=system, user=user, schema=schema, params=params
+            )
+            return res.model_copy(update={"input_tokens": 1200, "output_tokens": 50})
+
+    heavy = _HeavyLLM(llm)
+    approval_svc_heavy = ApprovalService(
+        agent_repo=repo,
+        llm=heavy,  # type: ignore[arg-type]
+        retriever=dense,
+        tools=registry,
+        policy=AgentPolicy(max_tokens_per_run=1000, max_regenerations=2),
+    )
+    resumed = await approval_svc_heavy.decide(
+        tc_id, ApprovalDecisionRequest(approved=True, decided_by="alice")
+    )
+    assert resumed.answer.status == AgentRunStatus.ABSTAINED
+    assert resumed.answer.abstain_reason == AbstainReason.BUDGET_EXCEEDED
+    assert heavy.calls == 1

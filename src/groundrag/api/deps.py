@@ -352,6 +352,20 @@ def get_approval_service(
         tools=build_default_tool_registry(session),
         llm_model=settings.llm_model,
         tracer=get_run_tracer(request),
+        entailment_check=settings.citation_entailment_check,
+        verifier_llm=(
+            get_judge_llm_client(request) if settings.citation_entailment_check else None
+        ),
+        llm_params=LLMParams(
+            model=settings.llm_model,
+            max_tokens=settings.llm_max_tokens,
+            timeout_s=settings.llm_timeout_s,
+        ),
+        verifier_llm_params=LLMParams(
+            temperature=0.0,
+            max_tokens=settings.verifier_max_tokens,
+            timeout_s=settings.llm_timeout_s,
+        ),
     )
 
 
