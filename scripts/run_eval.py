@@ -291,7 +291,7 @@ async def _run_with_real_infra(
                     llm_model=settings.llm_model,
                     policy=policy,
                     entailment_check=settings.citation_entailment_check,
-                    verifier_llm=judge_llm,
+                    verifier_llm=(judge_llm if settings.citation_entailment_check else None),
                     llm_params=LLMParams(
                         model=settings.llm_model,
                         max_tokens=settings.llm_max_tokens,

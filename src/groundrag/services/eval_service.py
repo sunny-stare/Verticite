@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from uuid import UUID
 
-    from groundrag.llm.base import LLMClient
+    from groundrag.llm.base import LLMClient, LLMParams
     from groundrag.repositories.eval_repo import EvalRepository
     from groundrag.schemas.eval import (
         CreateEvalRunRequest,
@@ -93,6 +93,7 @@ class EvalService:
         retrieval_service: RetrievalService,
         query_service: QueryService | None = None,
         judge_llm: LLMClient | None = None,
+        judge_params: LLMParams | None = None,
         collection_name: str | None = None,
     ) -> EvalRunSummary:
         """Execute an enqueued evaluation run and mark FAILED on error."""
@@ -112,6 +113,7 @@ class EvalService:
                     config,
                     query_service=query_service,
                     judge_llm=judge_llm,
+                    judge_params=judge_params,
                     collection_name=collection_name,
                     run_id=run_id,
                     dataset_id=dataset_id,

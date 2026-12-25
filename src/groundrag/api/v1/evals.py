@@ -120,6 +120,11 @@ async def _run_background_eval(
                 retrieval_service=retrieval_service,
                 query_service=query_service,
                 judge_llm=judge_client,
+                judge_params=LLMParams(
+                    temperature=0.0,
+                    max_tokens=settings.verifier_max_tokens,
+                    timeout_s=settings.llm_timeout_s,
+                ),
                 collection_name=collection_name,
             )
             await bg_session.commit()
