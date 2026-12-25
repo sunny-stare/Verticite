@@ -22,6 +22,7 @@ router = APIRouter(tags=["query"])
 
 @router.post("/query", response_model=AnswerPayload)
 async def query_agent(
+    *,
     request: Request,
     body: QueryRequest,
     service: Annotated[QueryService, Depends(get_query_service)],

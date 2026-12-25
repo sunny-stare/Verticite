@@ -23,6 +23,7 @@ from groundrag.config import Environment, Settings
 from groundrag.embeddings.base import FakeEmbedder, FakeSparseEmbedder
 from groundrag.evaluation.answer_metrics import CorrectnessJudgeOutput
 from groundrag.evaluation.faithfulness import ClaimSupportItem, FaithfulnessJudgeOutput
+from groundrag.llm.base import LLMParams, LLMResult
 from groundrag.llm.fake import FakeLLM
 from groundrag.retrieval.dense import DenseRetriever
 from groundrag.schemas.agent import (
@@ -311,3 +312,74 @@ async def test_eval_service_marks_failed_on_execution_error() -> None:
     detail = await svc.get_run(run_id)
     assert detail.status == EvalRunStatus.FAILED
     assert detail.finished_at is not None
+
+
+@pytest.mark.asyncio
+async def test_eval_service_forwards_judge_params() -> None:
+    seen_params: list[LLMParams] = []
+
+    class _RecordingJudge:
+        def __init__(self, inner: FakeLLM) -> None:
+            self._inner = inner
+
+        async def generate_structured(
+            self,
+            *,
+            system: str,
+            user: str,
+            schema: type[BaseModel],
+            params: LLMParams,
+        ) -> LLMResult[BaseModel]:
+            seen_params.append(params)
+            return await self._inner.generate_structured(
+                system=system, user=user, schema=schema, params=params
+            )
+
+    ing_repo = InMemoryIngestionRepository()
+    eval_repo = InMemoryEvalRepository(ing_repo)
+    index_repo = InMemoryIndexRepository(ing_repo)
+    agent_repo = InMemoryAgentRepository()
+    embedder = FakeEmbedder()
+    vector_store = InMemoryVectorStore()
+    await IngestionService(ing_repo, corpora_root=Path("tests/fixtures/docs")).ingest_corpus(
+        IngestRequest(corpus="pg_sample", chunking=ChunkingConfigDTO())
+    )
+    await IndexingService(index_repo, embedder, vector_store).index_corpus(
+        "pg_sample", ChunkingConfigDTO()
+    )
+    dense_ret = DenseRetriever(embedder, vector_store)
+    retrieval_svc = RetrievalService(index_repo, dense_ret, default_dense_model=embedder.name)
+    fake_llm = FakeLLM(responder=_eval_responder)
+    query_svc = QueryService(
+        agent_repo=agent_repo,
+        index_repo=index_repo,
+        llm=fake_llm,
+        dense_retriever=dense_ret,
+        default_dense_model=embedder.name,
+        tools=ToolRegistry([CalculatorTool()]),
+    )
+    svc = EvalService(eval_repo)
+    cfg = EvalExperimentConfig(
+        experiment_name="judge-params-check",
+        dataset_name="eval_mini",
+        dataset_version="0.1.0",
+        dataset_path="tests/fixtures/eval_mini",
+        corpus="pg_sample",
+    )
+    req = CreateEvalRunRequest(config=cfg, mode="full")
+    run_id, dataset_id, qid_map, dataset, config = await svc.enqueue_run(req)
+    custom_judge_params = LLMParams(temperature=0.0, max_tokens=1536, timeout_s=45.0)
+    await svc.execute_run(
+        run_id=run_id,
+        dataset_id=dataset_id,
+        qid_map=qid_map,
+        dataset=dataset,
+        config=config,
+        mode="full",
+        retrieval_service=retrieval_svc,
+        query_service=query_svc,
+        judge_llm=_RecordingJudge(fake_llm),  # type: ignore[arg-type]
+        judge_params=custom_judge_params,
+    )
+    assert seen_params
+    assert all(p.max_tokens == 1536 and p.timeout_s == 45.0 for p in seen_params)

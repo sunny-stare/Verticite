@@ -96,6 +96,7 @@ def build_report_rows(
 
 @app.command()
 def main(
+    *,
     dataset_name: Annotated[str | None, typer.Option("--dataset-name")] = None,
     dataset_version: Annotated[str | None, typer.Option("--dataset-version")] = None,
     json_dir: Annotated[Path | None, typer.Option("--json-dir")] = None,

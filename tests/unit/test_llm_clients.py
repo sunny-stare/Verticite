@@ -12,7 +12,7 @@ from groundrag.config import LLMProvider
 from groundrag.errors import ConfigError, ExternalServiceError
 from groundrag.llm.anthropic import AnthropicLLMClient
 from groundrag.llm.base import LLMParams
-from groundrag.llm.factory import build_llm_client
+from groundrag.llm.factory import build_llm_client, parse_extra_body_json
 from groundrag.llm.fake import FakeLLM
 from groundrag.llm.openai_compat import OpenAICompatLLMClient
 from groundrag.llm.pricing import (
@@ -277,3 +277,272 @@ def test_pricing_fallback_never_returns_zero_for_unknown_hosted_model() -> None:
     overrides = parse_pricing_overrides('{"custom-model": [1.0, 2.0]}')
     assert estimate_cost_usd("custom-model", 1_000_000, 1_000_000, extra_pricing=overrides) == 3.0
     assert has_known_pricing("custom-model", extra_pricing=overrides)
+
+
+async def test_generate_structured_with_retry_respects_max_retries_literally() -> None:
+    calls = 0
+
+    def _always_fail(_sys: str, _usr: str, _schema: type[BaseModel]) -> BaseModel:
+        nonlocal calls
+        calls += 1
+        raise ExternalServiceError("boom")
+
+    llm = FakeLLM(responder=_always_fail)
+    with pytest.raises(ExternalServiceError):
+        await generate_structured_with_retry(
+            llm,
+            system="s",
+            user="u",
+            schema=_SampleOut,
+            params=LLMParams(),
+            max_retries=1,
+        )
+    assert calls == 2
+
+
+async def test_openai_compat_explicit_overrides_and_bounded_attempts() -> None:
+    seen_body: dict[str, object] = {}
+    calls = 0
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls, seen_body
+        calls += 1
+        seen_body = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps({"label": "ok", "score": 2})}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 5},
+            },
+        )
+
+    http = httpx.AsyncClient(
+        base_url="https://api.example.com/v1",
+        transport=httpx.MockTransport(_handler),
+    )
+    llm = OpenAICompatLLMClient(
+        base_url="https://api.example.com/v1",
+        api_key=SecretStr("k"),
+        model="custom-model",
+        http_client=http,
+        max_attempts=2,
+        min_max_tokens=2048,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+    )
+    res = await llm.generate_structured(
+        system="sys",
+        user="usr",
+        schema=_SampleOut,
+        params=LLMParams(max_tokens=512),
+    )
+    await http.aclose()
+    assert res.parsed == _SampleOut(label="ok", score=2)
+    assert calls == 1
+    assert seen_body["max_tokens"] == 2048
+    assert seen_body["chat_template_kwargs"] == {"enable_thinking": False}
+
+    # Exhausted retryable errors raise ExternalServiceError after max_attempts.
+    fail_calls = 0
+
+    def _fail_handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal fail_calls
+        fail_calls += 1
+        return httpx.Response(503, json={"error": "down"})
+
+    fail_http = httpx.AsyncClient(
+        base_url="https://api.example.com/v1",
+        transport=httpx.MockTransport(_fail_handler),
+    )
+    fail_llm = OpenAICompatLLMClient(
+        base_url="https://api.example.com/v1",
+        api_key=SecretStr("k"),
+        model="custom-model",
+        http_client=fail_http,
+        max_attempts=2,
+    )
+    with pytest.raises(ExternalServiceError, match="failed after 2 attempt"):
+        await fail_llm.generate_structured(
+            system="sys",
+            user="usr",
+            schema=_SampleOut,
+            params=LLMParams(),
+        )
+    await fail_http.aclose()
+    assert fail_calls == 2
+
+
+def test_parse_extra_body_json() -> None:
+    assert parse_extra_body_json("") == {}
+    assert parse_extra_body_json('{"a": 1}') == {"a": 1}
+    with pytest.raises(ConfigError):
+        parse_extra_body_json("not-json")
+    with pytest.raises(ConfigError):
+        parse_extra_body_json("[1, 2, 3]")
+
+
+async def test_openai_compat_fails_fast_on_long_retry_after_quota_429() -> None:
+    calls = 0
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            429,
+            headers={"retry-after": "1200"},
+            json={"error": "daily quota exceeded"},
+        )
+
+    http = httpx.AsyncClient(
+        base_url="https://api.example.com/v1",
+        transport=httpx.MockTransport(_handler),
+    )
+    llm = OpenAICompatLLMClient(
+        base_url="https://api.example.com/v1",
+        api_key=SecretStr("k"),
+        model="custom-model",
+        http_client=http,
+        max_attempts=3,
+        max_retry_after_s=60.0,
+    )
+    with pytest.raises(ExternalServiceError, match="quota exhausted") as exc_info:
+        await generate_structured_with_retry(
+            llm,
+            system="sys",
+            user="usr",
+            schema=_SampleOut,
+            params=LLMParams(),
+            max_retries=2,
+        )
+    await http.aclose()
+    assert exc_info.value.retryable is False
+    assert calls == 1
+
+
+def test_openai_compat_rejects_negative_max_retry_after() -> None:
+    with pytest.raises(ConfigError, match="max_retry_after_s"):
+        OpenAICompatLLMClient(
+            base_url="https://api.example.com/v1",
+            api_key=SecretStr("k"),
+            model="custom-model",
+            max_retry_after_s=-1.0,
+        )
+
+
+async def test_openai_compat_http_date_retry_after_and_null_usage() -> None:
+    calls = 0
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(
+                429,
+                headers={"retry-after": "Wed, 21 Oct 2099 07:28:00 GMT"},
+                json={"error": "quota"},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps({"label": "ok", "score": 3})}}],
+                "usage": {"prompt_tokens": None, "completion_tokens": None},
+            },
+        )
+
+    http = httpx.AsyncClient(
+        base_url="https://api.example.com/v1",
+        transport=httpx.MockTransport(_handler),
+    )
+    llm = OpenAICompatLLMClient(
+        base_url="https://api.example.com/v1",
+        api_key=SecretStr("k"),
+        model="custom-model",
+        http_client=http,
+        max_attempts=3,
+        max_retry_after_s=60.0,
+    )
+    with pytest.raises(ExternalServiceError, match="quota exhausted"):
+        await llm.generate_structured(
+            system="sys",
+            user="usr",
+            schema=_SampleOut,
+            params=LLMParams(),
+        )
+    res = await llm.generate_structured(
+        system="sys",
+        user="usr",
+        schema=_SampleOut,
+        params=LLMParams(),
+    )
+    await http.aclose()
+    assert res.input_tokens == 0
+    assert res.output_tokens == 0
+    assert calls == 2
+
+
+async def test_generate_structured_with_retry_skips_non_retryable() -> None:
+    calls = 0
+
+    def _fail(_sys: str, _usr: str, _schema: type[BaseModel]) -> BaseModel:
+        nonlocal calls
+        calls += 1
+        raise ExternalServiceError("unauthorized", retryable=False)
+
+    llm = FakeLLM(responder=_fail)
+    with pytest.raises(ExternalServiceError, match="unauthorized"):
+        await generate_structured_with_retry(
+            llm,
+            system="s",
+            user="u",
+            schema=_SampleOut,
+            params=LLMParams(),
+            max_retries=2,
+        )
+    assert calls == 1
+
+
+async def test_anthropic_null_usage_and_non_retryable_4xx() -> None:
+    bad_http = httpx.AsyncClient(
+        base_url="https://api.anthropic.com",
+        transport=httpx.MockTransport(lambda _r: httpx.Response(401, json={"error": "bad key"})),
+    )
+    bad_llm = AnthropicLLMClient(
+        api_key=SecretStr("sk-ant"),
+        model="claude-sonnet-4-20250514",
+        http_client=bad_http,
+    )
+    with pytest.raises(ExternalServiceError) as exc_info:
+        await bad_llm.generate_structured(
+            system="s", user="u", schema=_SampleOut, params=LLMParams()
+        )
+    await bad_http.aclose()
+    assert exc_info.value.retryable is False
+
+    ok_http = httpx.AsyncClient(
+        base_url="https://api.anthropic.com",
+        transport=httpx.MockTransport(
+            lambda _r: httpx.Response(
+                200,
+                json={
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "name": "structured_output",
+                            "input": {"label": "ok", "score": 1},
+                        }
+                    ],
+                    "usage": {"input_tokens": None, "output_tokens": None},
+                },
+            )
+        ),
+    )
+    ok_llm = AnthropicLLMClient(
+        api_key=SecretStr("sk-ant"),
+        model="claude-sonnet-4-20250514",
+        http_client=ok_http,
+    )
+    res = await ok_llm.generate_structured(
+        system="s", user="u", schema=_SampleOut, params=LLMParams()
+    )
+    await ok_http.aclose()
+    assert res.input_tokens == 0
+    assert res.output_tokens == 0

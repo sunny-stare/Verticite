@@ -380,4 +380,5 @@ def test_build_report_renders_markdown_and_csv() -> None:
     k5_row = row_from_stored_run(r1.model_copy(update={"metrics": k5_metrics}))
     assert k5_row.recall_at_10 is None
     assert k5_row.ndcg_at_10 is None
-    assert "| - | 0.800 | - |" in render_markdown_table([k5_row])
+    assert k5_row.ndcg_at_5 == 0.8
+    assert "| - | 0.800 | 0.800 |" in render_markdown_table([k5_row])

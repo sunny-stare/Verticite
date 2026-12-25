@@ -75,6 +75,7 @@ class AgentDeps:
     tools: ToolRegistry | None = None
     entailment_check: bool = False
     verifier_llm: LLMClient | None = None
+    verifier_llm_params: LLMParams | None = None
 
 
 class AgentState(TypedDict, total=False):

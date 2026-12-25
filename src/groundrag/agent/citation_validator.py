@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict
 
 from groundrag.llm.base import LLMClient, LLMParams
+from groundrag.llm.structured import generate_structured_with_retry
 from groundrag.schemas.agent import Citation, DraftCitation
 
 if TYPE_CHECKING:
@@ -28,8 +29,9 @@ _QUOTE_TRANSLATE = str.maketrans(
     {
         "\u201c": '"',
         "\u201d": '"',
-        "\u2018": "'",
-        "\u2019": "'",
+        "\u2018": '"',
+        "\u2019": '"',
+        "'": '"',
         "\u2013": "-",
         "\u2014": "-",
         "\u2026": "...",
@@ -37,10 +39,16 @@ _QUOTE_TRANSLATE = str.maketrans(
 )
 
 
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?)\]])")
+_SPACE_AFTER_OPEN_RE = re.compile(r"([(\[])\s+")
+
+
 def _normalize_for_quote_match(text: str) -> str:
-    """Normalize whitespace, smart quotes, dashes, and outer punctuation for quote checks."""
+    """Normalize whitespace, quote chars, dashes, HTML punctuation spaces, and casing."""
     cleaned = normalize_whitespace(text.translate(_QUOTE_TRANSLATE))
-    return cleaned.strip(" \"'").rstrip(".")
+    cleaned = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", cleaned)
+    cleaned = _SPACE_AFTER_OPEN_RE.sub(r"\1", cleaned)
+    return cleaned.strip(" \"'").rstrip(".").casefold()
 
 
 _MIN_ELLIPSIS_PREFIX_LEN = 12
@@ -86,6 +94,20 @@ class CitationValidationResult(BaseModel):
     records: tuple[CitationCheckRecord, ...] = ()
 
 
+def _resolve_matching_chunk(
+    chunk: RetrievedChunk,
+    quote: str,
+    retrieved_chunks: Sequence[RetrievedChunk],
+) -> tuple[RetrievedChunk, bool]:
+    """Return `(matching_chunk, True)` if `quote` is verbatim in `chunk` or a peer chunk."""
+    if _quote_matches_text(quote, chunk.text):
+        return chunk, True
+    for candidate in retrieved_chunks:
+        if candidate.chunk_id != chunk.chunk_id and _quote_matches_text(quote, candidate.text):
+            return candidate, True
+    return chunk, False
+
+
 def validate_citations(
     *,
     answer_text: str,
@@ -107,7 +129,7 @@ def validate_citations(
 
     referenced = {int(m) for m in _MARKER_RE.findall(answer_text)}
     marker_set = set(markers)
-    if referenced != marker_set:
+    if not referenced or not referenced.issubset(marker_set):
         return CitationValidationResult(
             valid=False,
             reason=(
@@ -115,12 +137,14 @@ def validate_citations(
                 f"citation markers {sorted(marker_set)}."
             ),
         )
+    # Drop unused extra citations so AnswerPayload's exact marker-set invariant holds.
+    active_citations = [c for c in draft_citations if c.marker in referenced]
 
     validated: list[Citation] = []
     records: list[CitationCheckRecord] = []
     failure_reasons: list[str] = []
 
-    for ordinal, draft in enumerate(draft_citations, start=1):
+    for ordinal, draft in enumerate(active_citations, start=1):
         if draft.tool_call_id is not None:
             tc = tool_by_id.get(draft.tool_call_id)
             if tc is None:
@@ -180,10 +204,10 @@ def validate_citations(
             failure_reasons.append(f"Marker [{draft.marker}] references unknown chunk_id.")
             continue
 
-        is_valid = _quote_matches_text(draft.quote, chunk.text)
+        chunk, is_valid = _resolve_matching_chunk(chunk, draft.quote, retrieved_chunks)
         records.append(
             CitationCheckRecord(
-                chunk_id_str=str(draft.chunk_id),
+                chunk_id_str=str(chunk.chunk_id),
                 ordinal=ordinal,
                 quote=draft.quote,
                 claim_text=draft.claim_text,
@@ -267,11 +291,13 @@ async def verify_citation_entailment(
     items_text = "\n\n".join(
         f"Ordinal {r.ordinal}:\nClaim: {r.claim_text}\nQuote: {r.quote}" for r in to_check
     )
-    res = await verifier_llm.generate_structured(
+    res = await generate_structured_with_retry(
+        verifier_llm,
         system=_ENTAILMENT_SYSTEM_PROMPT,
         user=items_text,
         schema=ClaimEntailmentOutput,
-        params=params or LLMParams(temperature=0.0, max_tokens=512),
+        params=params or LLMParams(temperature=0.0, max_tokens=1024),
+        max_retries=1,
     )
     verdict_by_ord = {v.ordinal: v for v in res.parsed.verdicts}
 

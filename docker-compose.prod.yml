@@ -32,6 +32,8 @@ services:
     command: ["python", "-m", "groundrag.worker"]
     env_file: .env.prod
     depends_on: [db, qdrant]
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   qdrant:

@@ -59,6 +59,18 @@ def _within_token_budget(state: AgentState, deps: AgentDeps) -> bool:
     return total < deps.policy.max_tokens_per_run
 
 
+def _result_within_token_budget(
+    state: AgentState,
+    result: dict[str, object],
+    deps: AgentDeps,
+) -> bool:
+    in_tok = result.get("input_tokens", state.get("input_tokens", 0))
+    out_tok = result.get("output_tokens", state.get("output_tokens", 0))
+    in_val = in_tok if isinstance(in_tok, int) else 0
+    out_val = out_tok if isinstance(out_tok, int) else 0
+    return (in_val + out_val) < deps.policy.max_tokens_per_run
+
+
 def _route_after_grade(
     state: AgentState,
     deps: AgentDeps,
@@ -98,7 +110,9 @@ def build_agent_graph(
 
     async def _grade(state: AgentState) -> dict[str, object]:
         result = await grade_evidence_node(state, deps)
-        if not result.get("evidence_sufficient", False) and not _within_token_budget(state, deps):
+        if not result.get("evidence_sufficient", False) and not _result_within_token_budget(
+            state, result, deps
+        ):
             result["abstain_reason"] = AbstainReason.BUDGET_EXCEEDED
         return result
 
@@ -109,7 +123,12 @@ def build_agent_graph(
         return await generate_node(state, deps)
 
     async def _validate(state: AgentState) -> dict[str, object]:
-        return await validate_citations_node(state, deps)
+        result = await validate_citations_node(state, deps)
+        if not result.get("validation_valid", False) and not _result_within_token_budget(
+            state, result, deps
+        ):
+            result["abstain_reason"] = AbstainReason.BUDGET_EXCEEDED
+        return result
 
     async def _abstain(state: AgentState) -> dict[str, object]:
         return await abstain_node(state, deps)

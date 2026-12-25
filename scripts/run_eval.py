@@ -18,6 +18,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from groundrag.agent.policies import AgentPolicy  # noqa: E402
 from groundrag.config import Settings  # noqa: E402
 from groundrag.db.session import create_engine, create_session_factory  # noqa: E402
 from groundrag.embeddings.base import (  # noqa: E402
@@ -37,7 +38,8 @@ from groundrag.evaluation.faithfulness import (  # noqa: E402
 )
 from groundrag.evaluation.runner import EvalRunner  # noqa: E402
 from groundrag.ingestion.pipeline import compute_chunking_config_hash  # noqa: E402
-from groundrag.llm.factory import build_llm_client  # noqa: E402
+from groundrag.llm.base import LLMParams  # noqa: E402
+from groundrag.llm.factory import build_llm_client, parse_extra_body_json  # noqa: E402
 from groundrag.llm.fake import FakeLLM  # noqa: E402
 from groundrag.logging import configure_logging  # noqa: E402
 from groundrag.repositories.agent_repo import SqlAlchemyAgentRepository  # noqa: E402
@@ -169,6 +171,10 @@ async def _run_with_fakes(
         return await runner.run_retrieval_eval(dataset, cfg, collection_name=col.name)
 
     fake_llm = FakeLLM(responder=_fake_eval_responder)
+    policy = AgentPolicy(
+        min_score_threshold=cfg.min_score_threshold,
+        min_chunks_for_evidence=cfg.min_chunks_for_evidence,
+    )
     query_svc = QueryService(
         agent_repo=fakes_mod.InMemoryAgentRepository(),
         index_repo=idx_repo,
@@ -177,6 +183,7 @@ async def _run_with_fakes(
         hybrid_retriever=hybrid_ret,
         default_dense_model=embedder.name,
         llm_model="fake-llm",
+        policy=policy,
     )
     return await runner.run_full_eval(
         dataset,
@@ -260,12 +267,19 @@ async def _run_with_real_infra(
                     base_url=settings.llm_base_url,
                     api_key=settings.llm_api_key,
                     model=settings.llm_model,
+                    max_attempts=settings.llm_http_max_attempts,
+                    extra_body=parse_extra_body_json(settings.llm_extra_body_json),
                 )
                 judge_llm = build_llm_client(
                     settings.judge_provider,
                     base_url=settings.judge_base_url,
                     api_key=settings.judge_api_key,
                     model=settings.judge_model,
+                    max_attempts=settings.llm_http_max_attempts,
+                )
+                policy = AgentPolicy(
+                    min_score_threshold=cfg.min_score_threshold,
+                    min_chunks_for_evidence=cfg.min_chunks_for_evidence,
                 )
                 query_svc = QueryService(
                     agent_repo=SqlAlchemyAgentRepository(session),
@@ -275,14 +289,30 @@ async def _run_with_real_infra(
                     hybrid_retriever=hybrid_ret,
                     default_dense_model=embedder.name,
                     llm_model=settings.llm_model,
+                    policy=policy,
                     entailment_check=settings.citation_entailment_check,
-                    verifier_llm=judge_llm,
+                    verifier_llm=(judge_llm if settings.citation_entailment_check else None),
+                    llm_params=LLMParams(
+                        model=settings.llm_model,
+                        max_tokens=settings.llm_max_tokens,
+                        timeout_s=settings.llm_timeout_s,
+                    ),
+                    verifier_llm_params=LLMParams(
+                        temperature=0.0,
+                        max_tokens=settings.verifier_max_tokens,
+                        timeout_s=settings.llm_timeout_s,
+                    ),
                 )
                 summary = await runner.run_full_eval(
                     dataset,
                     cfg,
                     query_service=query_svc,
                     judge_llm=judge_llm,
+                    judge_params=LLMParams(
+                        temperature=0.0,
+                        max_tokens=settings.verifier_max_tokens,
+                        timeout_s=settings.llm_timeout_s,
+                    ),
                     collection_name=col.name,
                 )
             await session.commit()

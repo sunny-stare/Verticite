@@ -150,14 +150,13 @@ class PostgresRateLimiter:
                 await conn.execute(prune_sql, {"stale_before": stale_before})
         if count > self._max_requests:
             raise RateLimitError(
-                f"Rate limit exceeded ({self._max_requests} requests per "
-                f"{self._window_seconds}s).",
+                f"Rate limit exceeded ({self._max_requests} requests per {self._window_seconds}s).",
                 code="rate_limit_exceeded",
             )
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:
-    """Return the configured rate limiter (Redis or in-memory) from `app.state`."""
+    """Return the configured rate limiter (Postgres or in-memory) from `app.state`."""
     limiter = getattr(request.app.state, "rate_limiter", None)
     if limiter is not None and callable(getattr(limiter, "check", None)):
         return limiter  # type: ignore[no-any-return]

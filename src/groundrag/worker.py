@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import signal
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,7 +23,7 @@ from groundrag.logging import configure_logging, get_logger
 from groundrag.repositories.index_repo import SqlAlchemyIndexRepository
 from groundrag.repositories.ingestion_repo import SqlAlchemyIngestionRepository
 from groundrag.retrieval.qdrant_store import QdrantVectorStore
-from groundrag.schemas.ingestion import IngestRequest, JobStatus
+from groundrag.schemas.ingestion import IngestionCounts, IngestRequest, JobStatus
 from groundrag.services.indexing_service import IndexingService
 from groundrag.services.ingestion_service import IngestionService
 
@@ -93,9 +94,18 @@ async def process_one_job(
                 )
             await work_session.commit()
             _log.info("worker_finished_job", job_id=str(job_id), status=job.status.value)
-        except Exception:
+        except Exception as exc:
             await work_session.rollback()
             _log.exception("worker_job_failed", job_id=str(job_id))
+            with contextlib.suppress(Exception):
+                await SqlAlchemyIngestionRepository(work_session).complete_job(
+                    job_id,
+                    status=JobStatus.FAILED,
+                    counts=IngestionCounts(),
+                    finished_at=datetime.now(tz=UTC),
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                await work_session.commit()
             raise
     return True
 

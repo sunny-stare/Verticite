@@ -65,11 +65,16 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
+    llm_max_tokens: int = Field(default=1024, gt=0, le=32768)
+    llm_timeout_s: float = Field(default=30.0, gt=0.0, le=300.0)
+    llm_http_max_attempts: int = Field(default=3, ge=1, le=10)
+    llm_extra_body_json: str = ""
 
     judge_provider: LLMProvider = LLMProvider.OPENAI_COMPAT
     judge_base_url: str = ""
     judge_api_key: SecretStr = SecretStr("")
     judge_model: str = ""
+    verifier_max_tokens: int = Field(default=1024, gt=0, le=8192)
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     sparse_embedding_model: str = "Qdrant/bm25"

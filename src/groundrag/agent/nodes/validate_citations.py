@@ -31,10 +31,11 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
     in_tok = state.get("input_tokens", 0)
     out_tok = state.get("output_tokens", 0)
     cost = state.get("cost_usd", 0.0)
+    versions = dict(state.get("prompt_versions", {}))
     if outcome.valid and deps.entailment_check:
         verifier = deps.verifier_llm or deps.llm
-        verifier_params = (
-            LLMParams(temperature=0.0, max_tokens=512)
+        verifier_params = deps.verifier_llm_params or (
+            LLMParams(temperature=0.0, max_tokens=1024)
             if deps.verifier_llm is not None
             else deps.llm_params
         )
@@ -45,7 +46,8 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
         )
         in_tok += v_in
         out_tok += v_out
-        cost += v_cost
+        cost = round(cost + v_cost, 6)
+        versions["entailment_verifier"] = "v1"
     latency_ms = int((time.perf_counter() - started) * 1000)
 
     regen_count = state.get("regeneration_count", 0)
@@ -74,6 +76,7 @@ async def validate_citations_node(state: AgentState, deps: AgentDeps) -> dict[st
         "input_tokens": in_tok,
         "output_tokens": out_tok,
         "cost_usd": cost,
+        "prompt_versions": versions,
         "abstain_reason": None if outcome.valid else AbstainReason.CITATION_VALIDATION_FAILED,
         "steps": append_step(
             state,

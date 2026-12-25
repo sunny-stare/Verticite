@@ -23,7 +23,7 @@ from groundrag.embeddings.base import Embedder, FakeEmbedder, FakeSparseEmbedder
 from groundrag.embeddings.sparse import FastEmbedSparseEmbedder
 from groundrag.embeddings.st_embedder import SentenceTransformerEmbedder
 from groundrag.errors import ConfigError
-from groundrag.llm.factory import build_llm_client
+from groundrag.llm.factory import build_llm_client, parse_extra_body_json
 from groundrag.llm.fake import FakeLLM
 from groundrag.llm.pricing import has_known_pricing, parse_pricing_overrides
 from groundrag.logging import bind_log_context, clear_log_context, configure_logging, get_logger
@@ -68,6 +68,8 @@ def _build_configured_llm(
     model: str,
     fallback_name: str,
     allow_unconfigured_fake: bool,
+    max_attempts: int = 3,
+    extra_body: dict[str, object] | None = None,
 ) -> LLMClient:
     if provider == LLMProvider.FAKE or (
         allow_unconfigured_fake and not api_key.get_secret_value() and not base_url
@@ -78,6 +80,8 @@ def _build_configured_llm(
         base_url=base_url,
         api_key=api_key,
         model=model,
+        max_attempts=max_attempts,
+        extra_body=extra_body,
     )
 
 
@@ -125,6 +129,8 @@ def _build_lifespan(  # noqa: PLR0915
             model=settings.llm_model,
             fallback_name="fake-llm",
             allow_unconfigured_fake=settings.environment == Environment.TEST,
+            max_attempts=settings.llm_http_max_attempts,
+            extra_body=parse_extra_body_json(settings.llm_extra_body_json),
         )
         judge_client = _build_configured_llm(
             settings.judge_provider,
@@ -133,6 +139,7 @@ def _build_lifespan(  # noqa: PLR0915
             model=settings.judge_model,
             fallback_name="fake-judge",
             allow_unconfigured_fake=True,
+            max_attempts=settings.llm_http_max_attempts,
         )
 
         run_tracer = _build_run_tracer(settings)

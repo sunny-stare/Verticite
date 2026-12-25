@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from groundrag.agent.citation_validator import (
     ClaimEntailmentItem,
@@ -15,6 +15,7 @@ from groundrag.agent.citation_validator import (
     validate_citations,
     verify_citation_entailment,
 )
+from groundrag.errors import ExternalServiceError
 from groundrag.llm.fake import FakeLLM
 from groundrag.schemas.agent import (
     AbstainReason,
@@ -78,6 +79,32 @@ def test_validate_citations_normalizes_smart_quotes_and_trailing_ellipsis() -> N
         retrieved_chunks=[c1],
     )
     assert res.valid is True
+
+
+def test_validate_citations_handles_html_punct_spaces_and_drops_unused_citations() -> None:
+    c1 = _chunk(
+        "If we declare this index UNIQUE , it prevents rows whose values differ only in case ."
+    )
+    res = validate_citations(
+        answer_text="Declaring the index UNIQUE prevents case-only duplicates [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="If we declare this index UNIQUE, it prevents rows whose values differ",
+                claim_text="UNIQUE prevents case-only duplicates.",
+            ),
+            DraftCitation(
+                marker=2,
+                chunk_id=c1.chunk_id,
+                quote="unused extra quote",
+                claim_text="unused",
+            ),
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert res.valid is True
+    assert [c.marker for c in res.validated_citations] == [1]
 
 
 def test_validate_citations_rejects_mismatched_markers_and_bad_quotes() -> None:
@@ -225,3 +252,91 @@ async def test_verify_citation_entailment_rejects_unsupported_claim() -> None:
     assert "failed entailment" in (tier2.reason or "")
     assert tier2.records[0].validated is False
     assert tier2.records[0].validation_method == "substring_marker_and_entailment"
+
+
+async def test_verify_citation_entailment_retries_transient_error() -> None:
+    c1 = _chunk("B-tree indexes handle equality and range queries.")
+    tier1 = validate_citations(
+        answer_text="B-tree indexes handle equality [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="B-tree indexes handle equality",
+                claim_text="B-tree indexes handle equality",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    calls = 0
+
+    def _responder(_sys: str, _usr: str, _schema: type[BaseModel]) -> BaseModel:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ExternalServiceError("transient 429")
+        return ClaimEntailmentOutput(verdicts=(ClaimEntailmentItem(ordinal=1, supported=True),))
+
+    tier2, _, _, _ = await verify_citation_entailment(tier1, FakeLLM(responder=_responder))
+    assert tier2.valid is True
+    assert calls == 2
+
+
+def test_validate_citations_normalizes_case_and_quote_style() -> None:
+    c1 = _chunk(
+        "Even if the name contains the word \u201crow\u201d; "
+        "This monitoring does not introduce any blocking."
+    )
+    res = validate_citations(
+        answer_text="Row locks are still table locks without extra blocking [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote=(
+                    "even if the name contains the word 'row'; this monitoring does not introduce"
+                ),
+                claim_text="Row locks do not introduce extra blocking.",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert res.valid is True
+
+
+def test_validate_citations_rebinds_verbatim_quote_to_true_retrieved_chunk() -> None:
+    c1 = _chunk("Unrelated passage about autovacuum freeze age.")
+    c2 = _chunk("To combine multiple indexes, PostgreSQL scans each index and prepares a bitmap.")
+    res = validate_citations(
+        answer_text="PostgreSQL combines multiple indexes using a bitmap scan [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote=(
+                    "To combine multiple indexes, PostgreSQL scans each index and prepares a bitmap"
+                ),
+                claim_text="PostgreSQL combines multiple indexes using a bitmap scan.",
+            )
+        ],
+        retrieved_chunks=[c1, c2],
+    )
+    assert res.valid is True
+    assert res.validated_citations[0].chunk_id == c2.chunk_id
+    assert res.records[0].chunk_id_str == str(c2.chunk_id)
+
+
+def test_validate_citations_rejects_mid_quote_ellipsis_or_unknown_quote() -> None:
+    c1 = _chunk("Alpha beta gamma delta epsilon zeta eta theta.")
+    res = validate_citations(
+        answer_text="Claim [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="Alpha beta ... eta theta",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert res.valid is False
