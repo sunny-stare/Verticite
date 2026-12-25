@@ -86,5 +86,12 @@ class DependencyUnavailableError(GroundRAGError):
 class ExternalServiceError(GroundRAGError):
     """Raised when an upstream provider call fails unexpectedly."""
 
-    def __init__(self, message: str, *, code: str = "external_service_error") -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "external_service_error",
+        retryable: bool = True,
+    ) -> None:
         super().__init__(message, code=code)
+        self.retryable = retryable

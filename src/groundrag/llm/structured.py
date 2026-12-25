@@ -124,7 +124,11 @@ async def generate_structured_with_retry[T: BaseModel](
                 schema=schema,
                 params=attempt_params,
             )
-        except (ExternalServiceError, ValidationError) as exc:
+        except ExternalServiceError as exc:
+            if not exc.retryable:
+                raise
+            last_exc = exc
+        except ValidationError as exc:
             last_exc = exc
     msg = f"Structured LLM call failed after {attempts} attempt(s): {last_exc}"
     raise ExternalServiceError(msg) from last_exc

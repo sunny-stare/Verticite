@@ -6,7 +6,7 @@ from typing import TypeVar
 
 import httpx
 from pydantic import BaseModel, SecretStr
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from groundrag.errors import ConfigError, ExternalServiceError
 from groundrag.llm.base import LLMParams, LLMResult
@@ -94,13 +94,30 @@ class AnthropicLLMClient:
         raw = await self._post_with_retry(body=body, headers=headers, timeout_s=params.timeout_s)
         return self._parse_response(raw=raw, schema=schema, model=resolved_model)
 
-    @retry(
-        retry=retry_if_exception_type(_RetryableHTTPError),
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=0.5, min=0.5, max=4.0),
-        reraise=True,
-    )
     async def _post_with_retry(
+        self,
+        *,
+        body: dict[str, object],
+        headers: dict[str, str],
+        timeout_s: float,
+    ) -> dict[str, object]:
+        try:
+            async for attempt in AsyncRetrying(
+                retry=retry_if_exception_type(_RetryableHTTPError),
+                stop=stop_after_attempt(3),
+                wait=wait_exponential(multiplier=0.5, min=0.5, max=4.0),
+                reraise=True,
+            ):
+                with attempt:
+                    return await self._post_once(body=body, headers=headers, timeout_s=timeout_s)
+        except _RetryableHTTPError as exc:
+            raise ExternalServiceError(
+                f"Anthropic API failed after 3 attempt(s): {exc}",
+                retryable=False,
+            ) from exc
+        raise ExternalServiceError("Anthropic retry loop exited unexpectedly")
+
+    async def _post_once(
         self,
         *,
         body: dict[str, object],
@@ -123,7 +140,10 @@ class AnthropicLLMClient:
             raise _RetryableHTTPError(f"HTTP {response.status_code}")
         if response.status_code >= httpx.codes.BAD_REQUEST:
             _log.warning("anthropic_http_error", status_code=response.status_code)
-            raise ExternalServiceError(f"Anthropic API returned HTTP {response.status_code}")
+            raise ExternalServiceError(
+                f"Anthropic API returned HTTP {response.status_code}",
+                retryable=response.status_code >= httpx.codes.INTERNAL_SERVER_ERROR,
+            )
 
         data = response.json()
         if not isinstance(data, dict):
@@ -153,8 +173,8 @@ class AnthropicLLMClient:
 
         parsed = schema.model_validate(tool_input)
         usage = raw.get("usage")
-        in_tok = int(usage.get("input_tokens", 0)) if isinstance(usage, dict) else 0
-        out_tok = int(usage.get("output_tokens", 0)) if isinstance(usage, dict) else 0
+        in_tok = int(usage.get("input_tokens") or 0) if isinstance(usage, dict) else 0
+        out_tok = int(usage.get("output_tokens") or 0) if isinstance(usage, dict) else 0
         return LLMResult(
             parsed=parsed,
             model=model,

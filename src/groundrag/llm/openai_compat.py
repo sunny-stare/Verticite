@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import TypeVar
 
 import httpx
@@ -36,10 +38,18 @@ class _RetryableHTTPError(Exception):
 def _parse_retry_after(header_val: str | None) -> float | None:
     if not header_val:
         return None
+    stripped = header_val.strip()
     try:
-        return float(header_val.strip())
+        return float(stripped)
     except ValueError:
+        pass
+    try:
+        parsed = parsedate_to_datetime(stripped)
+    except (TypeError, ValueError):
         return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return max(0.0, (parsed - datetime.now(tz=UTC)).total_seconds())
 
 
 def _wait_with_retry_after(retry_state: RetryCallState) -> float:
@@ -72,6 +82,7 @@ class OpenAICompatLLMClient:
         model: str,
         http_client: httpx.AsyncClient | None = None,
         max_attempts: int = 3,
+        max_retry_after_s: float = 60.0,
         min_max_tokens: int | None = None,
         max_timeout_s: float | None = None,
         extra_body: dict[str, object] | None = None,
@@ -82,10 +93,13 @@ class OpenAICompatLLMClient:
             raise ConfigError("model is required for OpenAICompatLLMClient")
         if max_attempts < 1:
             raise ConfigError("max_attempts must be >= 1 for OpenAICompatLLMClient")
+        if max_retry_after_s < 0:
+            raise ConfigError("max_retry_after_s must be >= 0 for OpenAICompatLLMClient")
         self._base_url = base_url.rstrip("/") + "/"
         self._api_key = api_key
         self._model = model
         self._max_attempts = max_attempts
+        self._max_retry_after_s = max_retry_after_s
         self._min_max_tokens = min_max_tokens
         self._max_timeout_s = max_timeout_s
         self._extra_body = dict(extra_body) if extra_body else {}
@@ -160,7 +174,8 @@ class OpenAICompatLLMClient:
                     return await self._post_once(body=body, headers=headers, timeout_s=timeout_s)
         except _RetryableHTTPError as exc:
             raise ExternalServiceError(
-                f"OpenAI-compat API failed after {self._max_attempts} attempt(s): {exc}"
+                f"OpenAI-compat API failed after {self._max_attempts} attempt(s): {exc}",
+                retryable=False,
             ) from exc
         raise ExternalServiceError("OpenAI-compat retry loop exited unexpectedly")
 
@@ -189,10 +204,22 @@ class OpenAICompatLLMClient:
                 status_code=response.status_code,
                 retry_after=retry_after,
             )
+            if (
+                response.status_code == httpx.codes.TOO_MANY_REQUESTS
+                and retry_after is not None
+                and retry_after > self._max_retry_after_s
+            ):
+                raise ExternalServiceError(
+                    f"OpenAI-compat quota exhausted (HTTP 429, retry_after={retry_after:.1f}s)",
+                    retryable=False,
+                )
             raise _RetryableHTTPError(f"HTTP {response.status_code}", retry_after=retry_after)
         if response.status_code >= httpx.codes.BAD_REQUEST:
             _log.warning("openai_compat_http_error", status_code=response.status_code)
-            raise ExternalServiceError(f"OpenAI-compat API returned HTTP {response.status_code}")
+            raise ExternalServiceError(
+                f"OpenAI-compat API returned HTTP {response.status_code}",
+                retryable=response.status_code >= httpx.codes.INTERNAL_SERVER_ERROR,
+            )
 
         data = response.json()
         if not isinstance(data, dict):
@@ -219,8 +246,8 @@ class OpenAICompatLLMClient:
 
         parsed = validate_json_schema(content_text, schema)
         usage = raw.get("usage")
-        in_tok = int(usage.get("prompt_tokens", 0)) if isinstance(usage, dict) else 0
-        out_tok = int(usage.get("completion_tokens", 0)) if isinstance(usage, dict) else 0
+        in_tok = int(usage.get("prompt_tokens") or 0) if isinstance(usage, dict) else 0
+        out_tok = int(usage.get("completion_tokens") or 0) if isinstance(usage, dict) else 0
         return LLMResult(
             parsed=parsed,
             model=model,
