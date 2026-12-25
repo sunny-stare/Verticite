@@ -373,3 +373,41 @@ async def test_retrieve_merges_unique_chunks_across_rewrite_attempts() -> None:
     assert final["payload"].status == AgentRunStatus.ANSWERED
     merged_ids = {c.chunk_id for c in final["retrieved_chunks"]}
     assert merged_ids == {c1.chunk_id, c2.chunk_id}
+
+
+async def test_validate_failure_under_exhausted_budget_reports_budget_exceeded() -> None:
+    llm = FakeLLM(
+        [
+            ClassifyOutput(query_class=QueryClass.FACTUAL),
+            GradeEvidenceOutput(sufficient=True),
+            GenerateOutput(
+                answer="Bad claim [1].",
+                citations=(DraftCitation(marker=1, chunk_id=_CID, quote="not present"),),
+            ),
+        ]
+    )
+    retriever = _FakeRetriever([[_GOOD_CHUNK]])
+    deps = AgentDeps(
+        llm=llm,
+        retriever=retriever,
+        policy=AgentPolicy(max_tokens_per_run=1000, max_regenerations=2),
+        llm_params=LLMParams(),
+    )
+    graph = build_agent_graph(deps)
+    initial: AgentState = {
+        "run_id": uuid4(),
+        "query": "What queries do B-tree indexes handle?",
+        "active_query": "What queries do B-tree indexes handle?",
+        "retrieval_config": RetrievalConfig(collection_name="test_col"),
+        "retrieval_attempt": 0,
+        "regeneration_count": 0,
+        "steps": [],
+        "all_passages": [],
+        "prompt_versions": {},
+        "input_tokens": 995,
+        "output_tokens": 10,
+        "cost_usd": 0.0,
+    }
+    final = cast("AgentState", await graph.ainvoke(initial))
+    assert final["payload"].status == AgentRunStatus.ABSTAINED
+    assert final["payload"].abstain_reason == AbstainReason.BUDGET_EXCEEDED
