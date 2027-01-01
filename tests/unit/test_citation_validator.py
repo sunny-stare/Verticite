@@ -340,3 +340,33 @@ def test_validate_citations_rejects_mid_quote_ellipsis_or_unknown_quote() -> Non
         retrieved_chunks=[c1],
     )
     assert res.valid is False
+
+    both_ellipsis = validate_citations(
+        answer_text="Claim [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="...beta ... theta...",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert both_ellipsis.valid is False
+
+
+def test_validate_citations_strips_backticks_and_leading_ellipsis() -> None:
+    c1 = _chunk("A plain SELECT command acquires ACCESS SHARE lock on the referenced table.")
+    res = validate_citations(
+        answer_text="A plain SELECT acquires ACCESS SHARE [1].",
+        draft_citations=[
+            DraftCitation(
+                marker=1,
+                chunk_id=c1.chunk_id,
+                quote="...`SELECT` command acquires `ACCESS SHARE` lock on the referenced table",
+                claim_text="SELECT acquires ACCESS SHARE.",
+            )
+        ],
+        retrieved_chunks=[c1],
+    )
+    assert res.valid is True
