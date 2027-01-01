@@ -44,8 +44,8 @@ _SPACE_AFTER_OPEN_RE = re.compile(r"([(\[])\s+")
 
 
 def _normalize_for_quote_match(text: str) -> str:
-    """Normalize whitespace, quote chars, dashes, HTML punctuation spaces, and casing."""
-    cleaned = normalize_whitespace(text.translate(_QUOTE_TRANSLATE))
+    """Normalize whitespace, quote chars, backticks, dashes, HTML punctuation spaces, and casing."""
+    cleaned = normalize_whitespace(text.translate(_QUOTE_TRANSLATE).replace("`", ""))
     cleaned = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", cleaned)
     cleaned = _SPACE_AFTER_OPEN_RE.sub(r"\1", cleaned)
     return cleaned.strip(" \"'").rstrip(".").casefold()
@@ -62,10 +62,15 @@ def _quote_matches_text(quote: str, source_text: str) -> bool:
     norm_source = _normalize_for_quote_match(source_text)
     if norm_quote in norm_source:
         return True
-    # Allow quotes truncated with a trailing ellipsis if prefix matches verbatim.
-    if norm_quote.endswith("..."):
-        prefix = norm_quote[:-3].strip(" \"'").rstrip(".")
-        return bool(prefix) and len(prefix) >= _MIN_ELLIPSIS_PREFIX_LEN and prefix in norm_source
+    # Allow quotes truncated with leading/trailing ellipsis if remaining span matches verbatim.
+    if norm_quote.startswith("...") or norm_quote.endswith("..."):
+        trimmed = norm_quote.removeprefix("...").removesuffix("...").strip(" \"'").rstrip(".")
+        return (
+            bool(trimmed)
+            and "..." not in trimmed
+            and len(trimmed) >= _MIN_ELLIPSIS_PREFIX_LEN
+            and trimmed in norm_source
+        )
     return False
 
 
